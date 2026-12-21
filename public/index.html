@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Need a Movie Rec?</title>
     <meta name="description" content="Pick a few movies you love and get recommendations for what to watch next.">
-    <link rel="stylesheet" href="/styles.css?v=overhaul-1">
-    <link rel="stylesheet" href="/features.css?v=overhaul-1">
-    <link rel="stylesheet" href="/site.css?v=overhaul-1">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="stylesheet" href="/styles.css?v=overhaul-2">
+    <link rel="stylesheet" href="/features.css?v=overhaul-2">
+    <link rel="stylesheet" href="/site.css?v=overhaul-2">
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -261,7 +264,8 @@
             <button type="submit">Send</button>
           </form>
           <p class="field-hint chat-privacy-note" id="chat-privacy-note">
-            Chat messages, your picks, and your saved taste are processed by Google Gemini.
+            Chat is for adults 18 and older. Your messages, picks, and saved taste are processed by
+            Google Gemini.
             <a href="/privacy">Read the privacy policy</a>
           </p>
         </section>
@@ -400,12 +404,7 @@
             <div class="google-signin" id="google-signin" hidden>
               <div class="google-frame">
                 <button class="google-button" id="google-button" type="button">
-                  <svg viewBox="10 10 20 20" width="20" height="20" aria-hidden="true" focusable="false">
-                    <path fill="#4285F4" d="M29.6 20.2273C29.6 19.5182 29.5364 18.8364 29.4182 18.1818H20V22.05H25.3818C25.15 23.3 24.4455 24.3591 23.3864 25.0682V27.5773H26.6182C28.5091 25.8364 29.6 23.2727 29.6 20.2273Z"/>
-                    <path fill="#34A853" d="M20 30C22.7 30 24.9636 29.1045 26.6181 27.5773L23.3863 25.0682C22.4909 25.6682 21.3454 26.0227 20 26.0227C17.3954 26.0227 15.1909 24.2636 14.4045 21.9H11.0636V24.4909C12.7091 27.7591 16.0909 30 20 30Z"/>
-                    <path fill="#FBBC04" d="M14.4045 21.9C14.2045 21.3 14.0909 20.6591 14.0909 20C14.0909 19.3409 14.2045 18.7 14.4045 18.1V15.5091H11.0636C10.3864 16.8591 10 18.3864 10 20C10 21.6136 10.3864 23.1409 11.0636 24.4909L14.4045 21.9Z"/>
-                    <path fill="#E94235" d="M20 13.9773C21.4681 13.9773 22.7863 14.4818 23.8227 15.4727L26.6909 12.6045C24.9591 10.9909 22.6954 10 20 10C16.0909 10 12.7091 12.2409 11.0636 15.5091L14.4045 18.1C15.1909 15.7364 17.3954 13.9773 20 13.9773Z"/>
-                  </svg>
+                  <img src="/assets/google-logo.svg" alt="" width="20" height="20">
                   <span>Continue with Google</span>
                 </button>
               </div>
@@ -885,6 +884,40 @@
       </section>
     </div>
 
+    <!-- The consent dialog appears once per browser, before the first chat message or video. -->
+    <div class="consent-modal" id="consent-modal" hidden>
+      <section
+        class="library-popover consent-popover"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="consent-title"
+        aria-describedby="consent-intro"
+      >
+        <div class="library-topline">
+          <h2 id="consent-title" tabindex="-1">Before you continue</h2>
+        </div>
+        <div class="consent-body">
+          <p id="consent-intro">
+            Chat uses Google Gemini, and videos come from YouTube. To use them, please confirm that you
+            are 18 or older and agree to our privacy policy and YouTube's terms.
+          </p>
+          <ul class="consent-links">
+            <li><a href="/privacy" target="_blank">Privacy policy (opens in a new tab)</a></li>
+            <li>
+              <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+                YouTube Terms of Service (opens in a new tab)
+              </a>
+            </li>
+          </ul>
+          <div class="consent-actions">
+            <button class="feedback-action-button" id="consent-agree" type="button">I'm 18 or older and I agree</button>
+            <button class="small-button" id="consent-decline" type="button">Not now</button>
+          </div>
+          <p>The rest of the site works without this.</p>
+        </div>
+      </section>
+    </div>
+
     <!-- The site footer is shared by every page and holds legal links and the motion control. -->
     <footer class="site-footer" id="site-footer">
       <nav aria-label="Site information">
@@ -899,7 +932,7 @@
     <button class="motion-toggle" id="motion-toggle" type="button">Pause background</button>
 
     <!-- The browser app script wires the static markup to API calls and UI state. -->
-    <script src="/app.js?v=overhaul-1"></script>
-    <script src="/site.js?v=overhaul-1"></script>
+    <script src="/app.js?v=overhaul-2"></script>
+    <script src="/site.js?v=overhaul-2"></script>
   </body>
 </html>

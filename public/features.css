@@ -464,7 +464,7 @@
   line-height: 1.43;
 }
 
-.google-button svg {
+.google-button img {
   flex: 0 0 20px;
 }
 
@@ -728,7 +728,8 @@
 
 /* The account data and recovery code dialogs follow the library dialogs' black panel. */
 .account-data-modal,
-.recovery-codes-modal {
+.recovery-codes-modal,
+.consent-modal {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -741,13 +742,58 @@
 }
 
 .account-data-modal[hidden],
-.recovery-codes-modal[hidden] {
+.recovery-codes-modal[hidden],
+.consent-modal[hidden] {
   display: none;
 }
 
 /* Recovery codes sit above the dialog that asked for them. */
 .recovery-codes-modal {
   z-index: 30;
+}
+
+/* The consent dialog can open over a movie's details. */
+.consent-modal {
+  z-index: 40;
+}
+
+.consent-popover {
+  width: min(520px, 100%);
+  max-height: none;
+  overflow: visible;
+}
+
+.consent-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+}
+
+.consent-body p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.consent-links {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.88rem;
+  list-style: none;
+}
+
+.consent-links a {
+  color: inherit;
+  line-height: 1.7;
+}
+
+.consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .recovery-codes-popover {

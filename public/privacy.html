@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Privacy Policy | Need a Rec?</title>
     <meta name="description" content="What Need a Rec? stores, where it goes, and how to download or delete it.">
-    <link rel="stylesheet" href="/styles.css?v=overhaul-1">
-    <link rel="stylesheet" href="/site.css?v=overhaul-1">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link rel="stylesheet" href="/styles.css?v=overhaul-2">
+    <link rel="stylesheet" href="/site.css?v=overhaul-2">
   </head>
   <body class="text-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -84,11 +87,12 @@
               <li><strong><code>need-a-rec-motion</code></strong>: remembers whether you paused the moving background.</li>
               <li><strong><code>need-a-rec-filters</code></strong>: remembers your runtime, decade, and streaming filters.</li>
               <li><strong><code>need-a-rec-hidden</code></strong>: remembers movies you hid without an account.</li>
+              <li><strong><code>need-a-rec-consent</code></strong>: remembers that you confirmed you are 18 or older and agreed to this policy, so we do not ask again.</li>
             </ul>
             <p>
-              The last three are saved in your browser's local storage. They stay on your device until
+              The last four are saved in your browser's local storage. They stay on your device until
               you clear this site's data in your browser, and deleting your account clears the filters
-              and hidden movies. When you search, your browser sends your filters and hidden movies to
+              and hidden movies but not your other choices. When you search, your browser sends your filters and hidden movies to
               our server so it can leave out the wrong results.
             </p>
 
@@ -122,7 +126,8 @@
             <h3>YouTube (trailers and video essays)</h3>
             <p>
               This site uses YouTube API Services. Our server sends YouTube a movie's title and year to
-              find a related video. If one is found, a YouTube player loads when you open that movie's
+              find a related video. Videos stay off until you confirm you are 18 or older and agree to this
+              policy. After that, if a video is found, a YouTube player loads when you open that movie's
               details, so YouTube receives your IP address and browser details and may store or read
               cookies or similar data on your device. We use YouTube's privacy-enhanced player. We do not
               ask for access to your YouTube account or receive data from it.
@@ -184,7 +189,7 @@
             <p>
               Need a Rec? is not meant for children under 13, and we do not knowingly collect their
               personal information. If you believe a child under 13 has made an account, contact us so we
-              can delete it. The chat is meant for adults, because Google does not allow its Gemini
+              can delete it. The chat and videos ask you to confirm you are 18 or older first. The chat is meant for adults, because Google does not allow its Gemini
               service to be offered to people under 18.
             </p>
 
@@ -214,6 +219,6 @@
       </nav>
     </footer>
 
-    <script src="/site.js?v=overhaul-1"></script>
+    <script src="/site.js?v=overhaul-2"></script>
   </body>
 </html>

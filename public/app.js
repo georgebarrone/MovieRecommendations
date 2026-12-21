@@ -127,6 +127,10 @@ const deleteUsernameLabel = document.querySelector("#delete-username-label");
 const deletePasswordField = document.querySelector("#delete-password-field");
 const deletePassword = document.querySelector("#delete-password");
 const deleteAccountNo = document.querySelector("#delete-account-no");
+const consentModal = document.querySelector("#consent-modal");
+const consentTitle = document.querySelector("#consent-title");
+const consentAgree = document.querySelector("#consent-agree");
+const consentDecline = document.querySelector("#consent-decline");
 const recoveryCodesModal = document.querySelector("#recovery-codes-modal");
 const recoveryCodesTitle = document.querySelector("#recovery-codes-title");
 const recoveryCodesIntro = document.querySelector("#recovery-codes-intro");
@@ -225,6 +229,8 @@ const POSTER_WALL_MAX_FRAME_DELTA = 0.05;
 // Filter choices use TMDB's US provider ids; Paramount+ is split across two plans there.
 const FILTERS_STORAGE_KEY = "need-a-rec-filters";
 const HIDDEN_STORAGE_KEY = "need-a-rec-hidden";
+const CONSENT_STORAGE_KEY = "need-a-rec-consent";
+const CONSENT_VERSION = "2026-12-21";
 // These two last only as long as the browser tab and never hold codes or passwords.
 const REAUTH_STEP_KEY = "need-a-rec-reauth-step";
 const CODES_PROMPT_KEY = "need-a-rec-codes-prompt";
@@ -317,6 +323,9 @@ let isAccountDataLoading = false;
 let isReauthConfirmed = false;
 let shownRecoveryCodes = [];
 let recoveryCodesReturnFocus = accountButton;
+let hasSessionConsent = false;
+let consentAction = null;
+let consentReturnFocus = null;
 let isRecoveryPromptShown = false;
 let isFeedbackLoading = false;
 let watchlistReturnFocus = accountButton;
@@ -338,6 +347,11 @@ form.addEventListener("submit", async (event) => {
 
   const text = input.value.trim();
   if (!text || isChatLoading) {
+    return;
+  }
+
+  if (!hasConsent()) {
+    openConsent(() => form.requestSubmit(), input);
     return;
   }
 
@@ -598,6 +612,8 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 googleButton.addEventListener("click", () => startGoogleAuth("login"));
+consentAgree.addEventListener("click", acceptConsent);
+consentDecline.addEventListener("click", closeConsent);
 
 // Account data actions cover linking, export, and the two confirmed deletions.
 accountDataClose.addEventListener("click", closeAccountData);
@@ -670,7 +686,8 @@ watchlistSort.addEventListener("change", () => renderWatchlist());
   [accountDataModal, closeAccountData],
   [tasteProfileModal, closeTasteProfile],
   [movieFeedbackModal, closeMovieFeedbackModal],
-  [recoveryCodesModal, closeRecoveryCodes]
+  [recoveryCodesModal, closeRecoveryCodes],
+  [consentModal, closeConsent]
 ].forEach(([modal, closeModal]) => {
   modal.addEventListener("click", (event) => {
     if (event.target === modal) {
@@ -685,7 +702,9 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (!recoveryCodesModal.hidden) {
+  if (!consentModal.hidden) {
+    closeConsent();
+  } else if (!recoveryCodesModal.hidden) {
     closeRecoveryCodes();
   } else if (!movieFeedbackModal.hidden) {
     closeMovieFeedbackModal();
@@ -2492,6 +2511,12 @@ function createDetailPoster(movie) {
   trailerLink.target = "_blank";
   trailerLink.rel = "noopener noreferrer";
   trailerLink.className = "related-movie-trailer-link";
+  trailerLink.addEventListener("click", (event) => {
+    if (!hasConsent()) {
+      event.preventDefault();
+      openConsent(() => trailerLink.click(), trailerLink);
+    }
+  });
   trailerLink.setAttribute(
     "aria-label",
     `Play trailer for ${movie.title} on YouTube (opens in a new tab)`
@@ -2719,6 +2744,18 @@ function createVideoEssaySection(movie) {
     const loading = document.createElement("p");
     loading.textContent = "Looking for a thoughtful video essay...";
     section.append(loading);
+    return section;
+  }
+
+  if (essay?.embedUrl && !hasConsent()) {
+    const showButton = createSmallButton("Show video from YouTube", () => {
+      openConsent(() => {
+        const slot = section.parentElement;
+        updateRelatedDetailExtras(movie);
+        slot?.querySelector("a")?.focus();
+      }, showButton);
+    });
+    section.append(showButton);
     return section;
   }
 
@@ -3996,9 +4033,13 @@ function setFeedbackLoading(isLoading) {
 function updateLibraryBodyLock() {
   document.body.classList.toggle(
     "library-open",
-    [tasteProfileModal, movieFeedbackModal, accountDataModal, recoveryCodesModal].some(
-      (modal) => !modal.hidden
-    )
+    [
+      tasteProfileModal,
+      movieFeedbackModal,
+      accountDataModal,
+      recoveryCodesModal,
+      consentModal
+    ].some((modal) => !modal.hidden)
   );
 }
 
@@ -4313,6 +4354,39 @@ function showNewRecoveryCodes(codes, introduction) {
   recoveryCodesModal.hidden = false;
   updateLibraryBodyLock();
   recoveryCodesTitle.focus();
+}
+
+// Reports whether this browser has confirmed age and agreed to the current policy.
+function hasConsent() {
+  return (
+    hasSessionConsent || readStorage(CONSENT_STORAGE_KEY)?.version === CONSENT_VERSION
+  );
+}
+
+// Asks for age and policy agreement, remembering what to do next.
+function openConsent(action, returnFocusElement) {
+  consentAction = action;
+  consentReturnFocus = returnFocusElement;
+  consentModal.hidden = false;
+  updateLibraryBodyLock();
+  consentTitle.focus();
+}
+
+// Closes the consent dialog and returns to the control that opened it.
+function closeConsent() {
+  consentModal.hidden = true;
+  consentAction = null;
+  updateLibraryBodyLock();
+  consentReturnFocus?.focus();
+}
+
+// Saves the agreement for this browser, then carries on with the chat message or video.
+function acceptConsent() {
+  const action = consentAction;
+  hasSessionConsent = true;
+  writeStorage(CONSENT_STORAGE_KEY, { version: CONSENT_VERSION });
+  closeConsent();
+  action?.();
 }
 
 // Closes the codes dialog only once the person says the codes are saved.
