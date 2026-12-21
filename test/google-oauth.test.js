@@ -382,6 +382,251 @@ test("confirming fails for another Google account, session, or user", async () =
   assert.equal((await unlinked.post("/api/auth/google/start", { mode: "reauth" })).status, 409);
 });
 
+// Makes a Google-only account and a signed-in password account that has just tried to link it.
+async function offerMerge(tag, { movies = [], hidden = [], keptMovies = [], keptHidden = [] } = {}) {
+  const options = { subject: `merge-${tag}`, name: `Old ${tag}`, inviteCode: INVITE_CODE };
+  const removed = app.createBrowser();
+  assert.equal(await signIn(removed, options), "google-ok");
+  const kept = app.createBrowser();
+  await register(kept, `kept-${tag}`);
+
+  for (const [browser, list, hiddenList] of [
+    [removed, movies, hidden],
+    [kept, keptMovies, keptHidden]
+  ]) {
+    for (const movie of list) {
+      const saved = await browser.post("/api/movies/feedback", movie);
+      assert.equal(saved.status, 201);
+      await app.db.execute({
+        sql: "UPDATE movie_feedback SET created_at = ?, updated_at = ? WHERE id = ?",
+        args: ["2026-01-01 00:00:00", movie.at || "2026-02-01 00:00:00", saved.data.feedback.id]
+      });
+    }
+
+    for (const tmdbId of hiddenList) {
+      assert.equal((await browser.post("/api/movies/hidden", { tmdbId })).status, 200);
+    }
+  }
+
+  const removedId = (await removed.get("/api/auth/me")).data.user.id;
+  const keptId = (await kept.get("/api/auth/me")).data.user.id;
+  assert.equal(await signIn(kept, { ...options, mode: "link" }), "google-merge-available");
+  return { options, removed, kept, removedId, keptId };
+}
+
+// Reads every row the two accounts own, to show that nothing changed.
+async function snapshot(...userIds) {
+  const tables = ["movie_feedback", "hidden_movies", "oauth_identities", "recovery_codes"];
+  const rows = [];
+
+  for (const id of userIds) {
+    rows.push((await app.db.execute({ sql: "SELECT * FROM users WHERE id = ?", args: [id] })).rows);
+
+    for (const table of tables) {
+      const result = await app.db.execute({
+        sql: `SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`,
+        args: [id]
+      });
+      rows.push(result.rows);
+    }
+  }
+
+  return JSON.stringify(rows);
+}
+
+// A saved movie with a chosen status and last-updated time.
+const movie = (title, status, at, tmdbId) => ({ title, year: "2000", status, at, tmdbId });
+
+test("a confirmed merge moves everything into the password account", async () => {
+  const older = "2026-02-01 00:00:00";
+  const newer = "2026-03-01 00:00:00";
+  const { options, removed, kept, removedId, keptId } = await offerMerge("happy", {
+    movies: [
+      movie("Only Theirs", "liked", older, 1),
+      movie("Theirs Newer", "liked", newer, 2),
+      movie("Mine Newer", "liked", older, 3),
+      movie("Tied", "liked", older, 4),
+      movie("No Id There", "liked", newer),
+      movie("No Id Here", "liked", older, 6)
+    ],
+    keptMovies: [
+      movie("Theirs Newer", "disliked", older, 2),
+      movie("Mine Newer", "disliked", newer, 3),
+      movie("Tied", "disliked", older, 4),
+      movie("No Id There", "disliked", older, 5),
+      movie("no id here", "disliked", newer),
+      movie("Only Mine", "disliked", older, 7)
+    ],
+    hidden: [10, 11],
+    keptHidden: [11, 12]
+  });
+  const passwordHash = async () =>
+    (await app.db.execute({ sql: "SELECT password_hash FROM users WHERE id = ?", args: [keptId] }))
+      .rows[0].password_hash;
+  const hashBefore = await passwordHash();
+  const before = await snapshot(removedId, keptId);
+
+  const preview = (await kept.get("/api/account/merge")).data.merge;
+  assert.deepEqual(preview, {
+    username: "old-happy",
+    displayName: "Old happy",
+    savedMovies: 6,
+    hiddenMovies: 2
+  });
+  assert.equal(await snapshot(removedId, keptId), before, "nothing moves before confirming");
+
+  assert.equal((await kept.post("/api/account/merge")).status, 200);
+  const { feedback } = (await kept.get("/api/movies/feedback")).data;
+  assert.deepEqual(
+    Object.fromEntries(feedback.map((row) => [row.title, row.status])),
+    {
+      "Only Theirs": "liked",
+      "Theirs Newer": "liked",
+      "Mine Newer": "disliked",
+      Tied: "disliked",
+      "No Id There": "liked",
+      "no id here": "disliked",
+      "Only Mine": "disliked"
+    }
+  );
+  assert.equal(feedback.length, 7);
+  const moved = feedback.find((row) => row.title === "Theirs Newer");
+  assert.equal(moved.createdAt, "2026-01-01 00:00:00");
+  assert.equal(moved.updatedAt, newer);
+  const hidden = (await kept.get("/api/movies/hidden")).data.hidden;
+  assert.deepEqual(hidden.map((row) => row.tmdbId).sort(), [10, 11, 12]);
+
+  const { user } = (await kept.get("/api/auth/me")).data;
+  assert.equal(user.username, "kept-happy");
+  assert.equal(user.googleLinked, true);
+  assert.equal(user.recoveryCodesRemaining, 8);
+  assert.equal(await passwordHash(), hashBefore);
+  assert.equal((await removed.get("/api/auth/me")).data.user, null);
+  assert.equal(await snapshot(removedId), JSON.stringify([[], [], [], [], []]));
+
+  const later = app.createBrowser();
+  assert.equal(await signIn(later, { subject: options.subject }), "google-ok");
+  assert.equal((await later.get("/api/auth/me")).data.user.id, keptId);
+
+  assert.equal((await kept.get("/api/account/merge")).data.merge, null);
+  assert.equal((await kept.post("/api/account/merge")).status, 409);
+});
+
+test("different movies that share a title and year both survive a merge", async () => {
+  const { kept } = await offerMerge("twins", {
+    movies: [movie("Same Name", "liked", "2026-02-01 00:00:00", 21)],
+    keptMovies: [movie("Same Name", "disliked", "2026-03-01 00:00:00", 22)]
+  });
+  assert.equal((await kept.post("/api/account/merge")).status, 200);
+  assert.equal((await kept.get("/api/movies/feedback")).data.feedback.length, 2);
+});
+
+test("two merge requests at once merge only once", async () => {
+  const { kept } = await offerMerge("twice");
+  const results = await Promise.all([
+    kept.post("/api/account/merge"),
+    kept.post("/api/account/merge")
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+});
+
+test("a Google account with its own password is never merged", async () => {
+  const options = { subject: "merge-guarded", name: "Guarded", inviteCode: INVITE_CODE };
+  const other = app.createBrowser();
+  await signIn(other, options);
+  await app.db.execute("UPDATE users SET password_hash = 'set' WHERE username = 'guarded'");
+  const kept = app.createBrowser();
+  await register(kept, "kept-guarded");
+
+  assert.equal(await signIn(kept, { ...options, mode: "link" }), "google-already-linked");
+  assert.equal((await kept.get("/api/account/merge")).data.merge, null);
+  assert.equal((await kept.post("/api/account/merge")).status, 409);
+});
+
+test("eligibility is checked again when the merge is confirmed", async () => {
+  for (const [tag, change, side] of [
+    ["gained", "UPDATE users SET password_hash = 'set' WHERE id = ?", "removedId"],
+    ["lost", "UPDATE users SET password_hash = '' WHERE id = ?", "keptId"]
+  ]) {
+    const pair = await offerMerge(tag, { movies: [movie("Stays", "liked")], hidden: [1] });
+    await app.db.execute({ sql: change, args: [pair[side]] });
+    const before = await snapshot(pair.removedId, pair.keptId);
+
+    assert.equal((await pair.kept.get("/api/account/merge")).data.merge, null);
+    assert.equal((await pair.kept.post("/api/account/merge")).status, 409);
+    assert.equal(await snapshot(pair.removedId, pair.keptId), before);
+    assert.ok((await pair.removed.get("/api/auth/me")).data.user);
+  }
+});
+
+test("a failure partway through a merge changes nothing", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const pair = await offerMerge("broken", {
+    movies: [movie("Same", "liked", "2026-03-01 00:00:00", 1), movie("Extra", "liked")],
+    keptMovies: [movie("Same", "disliked", "2026-02-01 00:00:00", 1)],
+    hidden: [1]
+  });
+  const before = await snapshot(pair.removedId, pair.keptId);
+  await app.db.execute(
+    "CREATE TRIGGER block_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'blocked'); END"
+  );
+
+  try {
+    assert.equal((await pair.kept.post("/api/account/merge")).status, 500);
+  } finally {
+    await app.db.execute("DROP TRIGGER block_delete");
+  }
+
+  assert.equal(await snapshot(pair.removedId, pair.keptId), before);
+  assert.ok((await pair.removed.get("/api/auth/me")).data.user);
+  assert.equal((await pair.kept.post("/api/account/merge")).status, 200);
+});
+
+test("a cancelled or expired merge cannot be confirmed", async () => {
+  const cancelled = await offerMerge("cancelled");
+  assert.equal((await cancelled.kept.delete("/api/account/merge")).status, 200);
+  assert.equal((await cancelled.kept.post("/api/account/merge")).status, 409);
+
+  const expired = await offerMerge("expired");
+  await app.db.execute({
+    sql: "UPDATE sessions SET merge_requested_at = datetime('now', '-11 minutes') WHERE user_id = ?",
+    args: [expired.keptId]
+  });
+  assert.equal((await expired.kept.get("/api/account/merge")).data.merge, null);
+  assert.equal((await expired.kept.post("/api/account/merge")).status, 409);
+  assert.ok((await expired.removed.get("/api/auth/me")).data.user);
+});
+
+test("only the session that proved the Google account can merge it", async () => {
+  const { options, kept, removed } = await offerMerge("session");
+  const elsewhere = app.createBrowser();
+  await elsewhere.post("/api/auth/login", { username: "kept-session", password: "password-1" });
+  const stranger = app.createBrowser();
+  await register(stranger, "merge-stranger");
+
+  for (const browser of [elsewhere, stranger, removed]) {
+    assert.equal((await browser.get("/api/account/merge")).data.merge, null);
+    assert.equal((await browser.post("/api/account/merge")).status, 409);
+  }
+
+  const guest = app.createBrowser();
+  assert.equal((await guest.get("/api/account/merge")).status, 401);
+  assert.equal((await guest.post("/api/account/merge")).status, 401);
+  assert.equal((await guest.delete("/api/account/merge")).status, 401);
+
+  // A callback arriving on a different session of the same user records nothing.
+  assert.equal((await kept.delete("/api/account/merge")).status, 200);
+  const pending = await approve(kept, { ...options, mode: "link" });
+  const flowCookie = kept.cookies.get("need_a_rec_google");
+  await kept.post("/api/auth/login", { username: "kept-session", password: "password-1" });
+  kept.cookies.set("need_a_rec_google", flowCookie);
+  assert.equal(
+    await finish(kept, { code: pending.code, state: pending.state }),
+    "google-already-linked"
+  );
+  assert.equal((await kept.get("/api/account/merge")).data.merge, null);
+});
+
 test("only a full callback URL is accepted as the redirect URI", () => {
   const path = "/api/auth/google/callback";
   assert.ok(isValidRedirectUri(`https://movies.example${path}`));

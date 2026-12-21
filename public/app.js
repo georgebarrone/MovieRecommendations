@@ -15,7 +15,6 @@ const movieSearchInput = document.querySelector("#movie-search-input");
 const movieResultsEl = document.querySelector("#movie-results");
 const movieSearchStatus = document.querySelector("#movie-search-status");
 const posterGrid = document.querySelector("#poster-grid");
-const posterWall = document.querySelector("#poster-wall");
 const moodStatus = document.querySelector("#mood-status");
 const pickSearchButton = document.querySelector("#pick-search-button");
 const pickResultsButton = document.querySelector("#pick-results-button");
@@ -95,6 +94,11 @@ const signinPasswordText = document.querySelector("#signin-password-text");
 const signinGoogleRow = document.querySelector("#signin-google-row");
 const signinGoogleText = document.querySelector("#signin-google-text");
 const googleLinkButton = document.querySelector("#google-link-button");
+const mergeHint = document.querySelector("#merge-hint");
+const mergePanel = document.querySelector("#merge-panel");
+const mergeWarning = document.querySelector("#merge-warning");
+const mergeYes = document.querySelector("#merge-yes");
+const mergeNo = document.querySelector("#merge-no");
 const passwordButton = document.querySelector("#password-button");
 const passwordPanel = document.querySelector("#password-panel");
 const passwordReauth = document.querySelector("#password-reauth");
@@ -169,62 +173,9 @@ const movieWatchedButton = document.querySelector("#movie-watched-button");
 const movieRequeueButton = document.querySelector("#movie-requeue-button");
 const movieFeedbackStatus = document.querySelector("#movie-feedback-status");
 
-// Local fallback posters keep the animated wall working even before the API responds.
-const fallbackWallPosters = [
-  {
-    title: "The Matrix",
-    posterUrl: "https://image.tmdb.org/t/p/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
-  },
-  {
-    title: "Inception",
-    posterUrl: "https://image.tmdb.org/t/p/w342/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"
-  },
-  {
-    title: "Interstellar",
-    posterUrl: "https://image.tmdb.org/t/p/w342/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg"
-  },
-  {
-    title: "Arrival",
-    posterUrl: "https://image.tmdb.org/t/p/w342/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg"
-  },
-  {
-    title: "Parasite",
-    posterUrl: "https://image.tmdb.org/t/p/w342/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg"
-  },
-  {
-    title: "Knives Out",
-    posterUrl: "https://image.tmdb.org/t/p/w342/pThyQovXQrw2m0s9x82twj48Jq4.jpg"
-  },
-  {
-    title: "La La Land",
-    posterUrl: "https://image.tmdb.org/t/p/w342/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg"
-  },
-  {
-    title: "The Grand Budapest Hotel",
-    posterUrl: "https://image.tmdb.org/t/p/w342/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg"
-  },
-  {
-    title: "Blade Runner 2049",
-    posterUrl: "https://image.tmdb.org/t/p/w342/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg"
-  },
-  {
-    title: "Whiplash",
-    posterUrl: "https://image.tmdb.org/t/p/w342/7fn624j5lj3xTme2SgiLCeuedmO.jpg"
-  }
-];
-
 // Core UI state tracks the current chat, selected poster picks, and poster-wall animation settings.
 const conversation = [];
 const selectedMovies = Array(4).fill(null);
-const POSTER_WALL_TARGET_COLUMN_WIDTH = 74;
-const POSTER_WALL_MIN_COLUMNS = 7;
-const POSTER_WALL_MAX_COLUMNS = 48;
-const POSTER_WALL_MIN_ROWS = 10;
-const POSTER_WALL_MAX_ROWS = 22;
-const POSTER_WALL_EXTRA_ROWS = 3;
-const POSTER_WALL_BASE_SPEED = 8.5;
-const POSTER_WALL_SPEED_VARIANCE = 4;
-const POSTER_WALL_MAX_FRAME_DELTA = 0.05;
 
 // Filter choices use TMDB's US provider ids; Paramount+ is split across two plans there.
 const FILTERS_STORAGE_KEY = "need-a-rec-filters";
@@ -271,6 +222,8 @@ const AUTH_RESULT_MESSAGES = {
     "New accounts need an invite code. Enter yours, then choose Continue with Google again.",
   "google-already-linked":
     "That Google account is already linked to a different account here. Sign in with that one, or choose another Google account.",
+  "google-merge-available":
+    "That Google account belongs to another account here. You can merge it into this one below.",
   "google-reauth": "Google confirmed it's you. Finish within 5 minutes.",
   "google-failed": "Google sign-in didn't work. Please try again."
 };
@@ -300,13 +253,6 @@ let lastPickRecommendationsData = null;
 let lastPickRecommendationKey = "";
 let activeFilters = readStoredFilters();
 const surpriseSeenIds = new Set();
-let currentPosterWallPosters = [];
-let posterWallResizeFrame = 0;
-let posterWallLayoutKey = "";
-let posterWallColumns = [];
-let posterWallAnimationFrame = 0;
-let posterWallLastTimestamp = 0;
-let isPosterWallPaused = false;
 let accountMode = "login";
 let accountReturnFocus = accountButton;
 let accountDataReturnFocus = accountButton;
@@ -618,6 +564,8 @@ consentDecline.addEventListener("click", closeConsent);
 // Account data actions cover linking, export, and the two confirmed deletions.
 accountDataClose.addEventListener("click", closeAccountData);
 googleLinkButton.addEventListener("click", handleGoogleLinkClick);
+mergeYes.addEventListener("click", handleMergeAccounts);
+mergeNo.addEventListener("click", handleCancelMerge);
 accountExportButton.addEventListener("click", handleAccountExport);
 passwordButton.addEventListener("click", () =>
   toggleDangerPanel(passwordButton, passwordPanel, getPasswordFocusTarget())
@@ -785,21 +733,11 @@ window.addEventListener("hashchange", syncViewFromLocation);
 createFilterControls();
 renderFilters();
 renderPosterSlots();
-loadPosterWall();
 setAccountMode("login");
 const siteConfigReady = loadSiteConfig();
 const authStateReady = loadAuthState();
 handleAuthRedirect();
 syncViewFromLocation();
-
-// Poster wall resize listeners keep the animated background fitted to viewport changes.
-if (posterWall) {
-  window.addEventListener("resize", schedulePosterWallRender);
-
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", schedulePosterWallRender);
-  }
-}
 
 // Sends the chat transcript and current poster picks to the server, then renders the assistant reply.
 async function sendChatMessage(text) {
@@ -1399,386 +1337,6 @@ function closeMoviePicker() {
   closeResults();
   focusPosterSlot(activeSlotIndex);
   activeSlotIndex = -1;
-}
-
-// Loads poster-wall art from the API and falls back to local posters if the request fails.
-async function loadPosterWall() {
-  if (!posterWall) {
-    return;
-  }
-
-  try {
-    const response = await fetch("/api/movies/poster-wall");
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Could not load poster wall.");
-    }
-
-    renderPosterWall(data.posters || fallbackWallPosters);
-  } catch (error) {
-    renderPosterWall(fallbackWallPosters);
-  }
-}
-
-// Builds the animated poster-wall columns from the available poster deck.
-function renderPosterWall(posters) {
-  const usablePosters = getUniquePosterWallPosters(posters);
-
-  if (!usablePosters.length) {
-    return;
-  }
-
-  currentPosterWallPosters = usablePosters;
-
-  const { columnCount, rowsPerColumn, posterStride } = getPosterWallLayout();
-  const layoutKey = `${columnCount}:${rowsPerColumn}:${Math.round(posterStride)}`;
-
-  if (layoutKey === posterWallLayoutKey && posterWall.children.length) {
-    return;
-  }
-
-  posterWallLayoutKey = layoutKey;
-  posterWall.style.setProperty("--poster-wall-columns", columnCount);
-  stopPosterWallAnimation();
-  posterWall.replaceChildren();
-
-  const wallDeck = shuffleItems(usablePosters);
-  const tileCount = rowsPerColumn + POSTER_WALL_EXTRA_ROWS;
-
-  for (let columnIndex = 0; columnIndex < columnCount; columnIndex += 1) {
-    const column = document.createElement("div");
-    column.className = "poster-wall-column";
-
-    const track = document.createElement("div");
-    track.className = "poster-wall-track";
-    track.dataset.direction = columnIndex % 2 === 0 ? "up" : "down";
-
-    const state = {
-      track,
-      deck: createColumnPosterDeck(wallDeck, columnIndex),
-      cursor: 0,
-      direction: columnIndex % 2 === 0 ? -1 : 1,
-      offset: -Math.random() * posterStride,
-      stride: posterStride,
-      speed:
-        POSTER_WALL_BASE_SPEED +
-        (columnIndex % 5) * 0.65 +
-        Math.random() * POSTER_WALL_SPEED_VARIANCE,
-      recentPosterKeys: [],
-      recentPosterLimit: Math.min(
-        usablePosters.length,
-        Math.max(tileCount + 4, 18)
-      ),
-      tileSerial: columnIndex * 1000
-    };
-
-    for (let tileIndex = 0; tileIndex < tileCount; tileIndex += 1) {
-      track.append(
-        createPosterWallTile(
-          getNextPosterForColumn(state),
-          state.tileSerial
-        )
-      );
-      state.tileSerial += 1;
-    }
-
-    track.style.setProperty("--wall-offset", `${state.offset.toFixed(2)}px`);
-
-    column.append(track);
-    posterWall.append(column);
-    posterWallColumns.push(state);
-  }
-
-  startPosterWallAnimation();
-}
-
-// Schedules a single poster-wall rerender for viewport changes.
-function schedulePosterWallRender() {
-  if (!currentPosterWallPosters.length || posterWallResizeFrame) {
-    return;
-  }
-
-  posterWallResizeFrame = window.requestAnimationFrame(() => {
-    posterWallResizeFrame = 0;
-    renderPosterWall(currentPosterWallPosters);
-  });
-}
-
-// Calculates poster-wall column and row counts from the current viewport size.
-function getPosterWallLayout() {
-  const wallWidth = Math.max(posterWall.offsetWidth || 0, window.innerWidth || 0);
-  const wallHeight = Math.max(posterWall.offsetHeight || 0, window.innerHeight || 0);
-  const columnCount = clampNumber(
-    Math.ceil(wallWidth / POSTER_WALL_TARGET_COLUMN_WIDTH),
-    POSTER_WALL_MIN_COLUMNS,
-    POSTER_WALL_MAX_COLUMNS
-  );
-  const gap = Number.parseFloat(window.getComputedStyle(posterWall).columnGap) || 8;
-  const columnWidth = Math.max(
-    38,
-    (wallWidth - gap * (columnCount - 1)) / columnCount
-  );
-  const posterStride = columnWidth * 1.5 + gap;
-  const rowsPerColumn = clampNumber(
-    Math.ceil((wallHeight + posterStride) / posterStride),
-    POSTER_WALL_MIN_ROWS,
-    POSTER_WALL_MAX_ROWS
-  );
-
-  return { columnCount, rowsPerColumn, posterStride };
-}
-
-// Clamps a numeric layout value into a safe minimum and maximum range.
-function clampNumber(value, min, max) {
-  return Math.min(Math.max(value, min), max);
-}
-
-// Starts the poster-wall animation loop if it is not already running.
-function startPosterWallAnimation() {
-  if (isPosterWallPaused || posterWallAnimationFrame || !posterWallColumns.length) {
-    return;
-  }
-
-  posterWallLastTimestamp = performance.now();
-  posterWallAnimationFrame = window.requestAnimationFrame(stepPosterWall);
-}
-
-// Freezes or resumes the wall in place without rebuilding its columns or changing its look.
-function setPosterWallPaused(isPaused) {
-  isPosterWallPaused = Boolean(isPaused);
-
-  if (!isPosterWallPaused) {
-    startPosterWallAnimation();
-    return;
-  }
-
-  if (posterWallAnimationFrame) {
-    window.cancelAnimationFrame(posterWallAnimationFrame);
-    posterWallAnimationFrame = 0;
-  }
-}
-
-// Stops the poster-wall animation loop and clears its frame bookkeeping.
-function stopPosterWallAnimation() {
-  if (posterWallAnimationFrame) {
-    window.cancelAnimationFrame(posterWallAnimationFrame);
-  }
-
-  posterWallAnimationFrame = 0;
-  posterWallLastTimestamp = 0;
-  posterWallColumns = [];
-}
-
-// Advances every poster-wall column and recycles tiles when they leave the visible loop.
-function stepPosterWall(timestamp) {
-  const elapsedSeconds = Math.min(
-    (timestamp - posterWallLastTimestamp) / 1000,
-    POSTER_WALL_MAX_FRAME_DELTA
-  );
-
-  posterWallLastTimestamp = timestamp;
-
-  posterWallColumns.forEach((state) => {
-    if (!state.stride) {
-      return;
-    }
-
-    state.offset += state.direction * state.speed * elapsedSeconds;
-
-    if (state.direction < 0) {
-      while (state.offset <= -state.stride) {
-        recyclePosterWallTile(state);
-        state.offset += state.stride;
-      }
-    } else {
-      while (state.offset >= 0) {
-        recyclePosterWallTile(state);
-        state.offset -= state.stride;
-      }
-    }
-
-    state.track.style.setProperty("--wall-offset", `${state.offset.toFixed(2)}px`);
-  });
-
-  posterWallAnimationFrame = window.requestAnimationFrame(stepPosterWall);
-}
-
-// Moves one poster-wall tile to the loop edge and swaps in the next poster for that column.
-function recyclePosterWallTile(state) {
-  const tile =
-    state.direction < 0
-      ? state.track.firstElementChild
-      : state.track.lastElementChild;
-
-  if (!tile) {
-    return;
-  }
-
-  updatePosterWallTile(tile, getNextPosterForColumn(state), state.tileSerial);
-  state.tileSerial += 1;
-
-  if (state.direction < 0) {
-    state.track.append(tile);
-  } else {
-    state.track.prepend(tile);
-  }
-}
-
-// Creates a deterministic per-column poster deck so neighboring columns vary without obvious repeats.
-function createColumnPosterDeck(posters, columnIndex) {
-  if (posters.length < 2) {
-    return [...posters];
-  }
-
-  const step = getCoprimeStep(posters.length, 5 + columnIndex * 6);
-  const offset = (columnIndex * 17) % posters.length;
-
-  return posters.map((_, index) => posters[(offset + index * step) % posters.length]);
-}
-
-// Finds a step size that walks the whole poster deck before repeating.
-function getCoprimeStep(length, seed) {
-  let step = seed % length || 1;
-
-  while (getGreatestCommonDivisor(step, length) !== 1) {
-    step = (step % length) + 1;
-  }
-
-  return step;
-}
-
-// Computes the greatest common divisor for poster deck stepping.
-function getGreatestCommonDivisor(firstValue, secondValue) {
-  let first = firstValue;
-  let second = secondValue;
-
-  while (second) {
-    const next = first % second;
-    first = second;
-    second = next;
-  }
-
-  return first;
-}
-
-// Returns the next poster for a wall column while avoiding recent repeats in that column.
-function getNextPosterForColumn(state) {
-  if (!state.deck.length) {
-    return null;
-  }
-
-  let selectedPoster = state.deck[state.cursor % state.deck.length];
-
-  for (let attempts = 0; attempts < state.deck.length; attempts += 1) {
-    const poster = state.deck[state.cursor % state.deck.length];
-    state.cursor += 1;
-
-    if (!state.recentPosterKeys.includes(getPosterKey(poster))) {
-      selectedPoster = poster;
-      break;
-    }
-  }
-
-  rememberPosterForColumn(state, selectedPoster);
-  return selectedPoster;
-}
-
-// Tracks recent posters in one column so the wall does not visibly loop the same art.
-function rememberPosterForColumn(state, poster) {
-  const key = getPosterKey(poster);
-
-  if (!key) {
-    return;
-  }
-
-  state.recentPosterKeys.push(key);
-
-  while (state.recentPosterKeys.length > state.recentPosterLimit) {
-    state.recentPosterKeys.shift();
-  }
-}
-
-// Deduplicates poster-wall candidates by id, title, or poster URL before shuffling them.
-function getUniquePosterWallPosters(posters) {
-  const seenPosters = new Set();
-  const uniquePosters = [];
-
-  (Array.isArray(posters) ? posters : []).forEach((poster) => {
-    if (!poster?.posterUrl) {
-      return;
-    }
-
-    const key = getPosterKey(poster);
-
-    if (seenPosters.has(key)) {
-      return;
-    }
-
-    seenPosters.add(key);
-    uniquePosters.push(poster);
-  });
-
-  return uniquePosters;
-}
-
-// Creates a stable identity key for poster-wall deduplication.
-function getPosterKey(poster) {
-  if (!poster) {
-    return "";
-  }
-
-  return String(poster.id || poster.posterUrl || poster.title || "");
-}
-
-// Shuffles an array copy with Fisher-Yates so the original list is not mutated.
-function shuffleItems(items) {
-  const shuffled = [...items];
-
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
-  }
-
-  return shuffled;
-}
-
-// Creates one poster-wall tile element with image loading configured for background art.
-function createPosterWallTile(poster, index) {
-  const tile = document.createElement("div");
-  tile.className = "poster-wall-tile";
-
-  const image = document.createElement("img");
-  image.alt = "";
-  image.decoding = "async";
-  image.loading = "eager";
-  image.fetchPriority = "low";
-  image.addEventListener("load", () => {
-    image.hidden = false;
-  });
-  image.addEventListener("error", () => {
-    image.hidden = true;
-  });
-
-  tile.append(image);
-  updatePosterWallTile(tile, poster, index);
-  return tile;
-}
-
-// Updates an existing poster-wall tile with a new poster and tilt.
-function updatePosterWallTile(tile, poster, index) {
-  tile.style.setProperty("--tilt", `${((index % 5) - 2) * 0.55}deg`);
-  tile.dataset.posterKey = getPosterKey(poster);
-
-  const image = tile.querySelector("img");
-
-  if (!image || !poster?.posterUrl) {
-    return;
-  }
-
-  if (image.src !== poster.posterUrl) {
-    image.src = poster.posterUrl;
-  }
 }
 
 // Builds the filter options once; saved values are applied by renderFilters.
@@ -4550,6 +4108,85 @@ async function openAccountData(returnFocusElement = accountButton, message = "")
   updateLibraryBodyLock();
   renderAccountData();
   accountDataClose.focus();
+  loadPendingMerge();
+}
+
+// Shows the merge confirmation when the server is holding one for this session.
+async function loadPendingMerge() {
+  const user = authState.user;
+
+  // Only a password account without Google can have a merge waiting.
+  if (!user?.hasPassword || user.googleLinked) {
+    mergePanel.hidden = true;
+    return;
+  }
+
+  try {
+    const { merge } = await sendJsonRequest("/api/account/merge", "GET");
+
+    if (accountDataModal.hidden || authState.user?.id !== user.id) {
+      return;
+    }
+
+    mergePanel.hidden = !merge;
+
+    if (merge) {
+      mergeWarning.textContent = describeMerge(merge);
+
+      if (document.activeElement === accountDataClose) {
+        mergeNo.focus();
+        mergePanel.scrollIntoView({ block: "nearest" });
+      }
+    }
+  } catch (error) {
+    mergePanel.hidden = true;
+    accountDataStatus.textContent = getErrorMessage(error);
+  }
+}
+
+// Spells out what merging will do before anyone agrees to it.
+function describeMerge(merge) {
+  const count = (number, noun) => `${number} ${noun}${number === 1 ? "" : "s"}`;
+  return [
+    `Merge ${merge.displayName} (username ${merge.username}) into this account?`,
+    `Its ${count(merge.savedMovies, "saved movie")} and ${count(merge.hiddenMovies, "hidden movie")} move here.`,
+    "If both accounts saved the same movie, the newer entry wins.",
+    `Your username ${authState.user.username} and your password stay the same, Google will sign you in here,`,
+    `and the ${merge.username} account is removed. This cannot be undone.`
+  ].join(" ");
+}
+
+// Merges the other account into this one, then refreshes what came from saved data.
+async function handleMergeAccounts() {
+  const isMerged = await runAccountDataAction("Merging accounts...", mergeYes, async () => {
+    await sendJsonRequest("/api/account/merge", "POST");
+    authState.user = { ...authState.user, googleLinked: true };
+    mergePanel.hidden = true;
+    lastPickRecommendationsData = null;
+    renderAccountState();
+    updatePickSearchButtonState();
+
+    if (!watchlistPage.hidden) {
+      loadWatchlist();
+    }
+
+    return "The accounts are merged. You can now sign in with Google or your username and password.";
+  });
+
+  if (!isMerged) {
+    const problem = accountDataStatus.textContent;
+    await loadPendingMerge();
+    accountDataStatus.textContent = problem;
+  }
+}
+
+// Declines the merge and leaves both accounts as they are.
+async function handleCancelMerge() {
+  await runAccountDataAction("Cancelling...", googleLinkButton, async () => {
+    await sendJsonRequest("/api/account/merge", "DELETE");
+    mergePanel.hidden = true;
+    return "Nothing was merged. Both accounts are unchanged.";
+  });
 }
 
 // Reopens the panel someone was using before Google asked them to confirm.
@@ -4594,6 +4231,7 @@ function getDeleteFocusTarget() {
 function closeAccountData() {
   accountDataModal.hidden = true;
   accountDataStatus.textContent = "";
+  mergePanel.hidden = true;
   closeDangerPanel(passwordButton, passwordPanel);
   closeDangerPanel(recoveryButton, recoveryPanel);
   closeDangerPanel(clearTasteButton, clearTasteConfirm);
@@ -4638,6 +4276,7 @@ function renderAccountData() {
 
   googleLinkButton.textContent = user.googleLinked ? "Unlink Google" : "Link Google";
   googleLinkButton.hidden = Boolean(user.googleLinked && !user.hasPassword);
+  mergeHint.hidden = !(siteConfig.googleEnabled && user.googleLinked && !user.hasPassword);
   deleteUsernameLabel.textContent = `Type your username, ${user.username}, to confirm`;
   deletePasswordField.hidden = !user.hasPassword;
 }

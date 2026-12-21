@@ -38,6 +38,8 @@ These diagrams predate the site's own recommendation engine, so they still show 
 - "Not interested" to keep a movie out of future results.
 - Clickable recommendation results with expanded details, poster-linked YouTube trailers, optional embedded video essays, external links, and TMDB provider lookup.
 - Accounts with a password or, once configured, Google sign-in. Google can be linked to and unlinked from a password account.
+- Site lock: until the PIN is entered, visitors see only the poster wall and a PIN box, and the server refuses everything else. An unlocked browser stays unlocked for 30 days, or until the PIN changes.
+- Account merging: choosing Link Google with a Google account that already made its own password-free account offers to merge it into the signed-in password account. Saved and hidden movies move over, the newer entry wins for duplicates, and nothing happens until it is confirmed.
 - Password recovery without email: each password account gets eight one-time recovery codes.
 - Rate limits on logins, chat, recommendations, and lookups.
 - Data controls: download everything stored about you, clear taste data, or delete the account.
@@ -66,6 +68,7 @@ These diagrams predate the site's own recommendation engine, so they still show 
   - `POST /api/account/recovery-codes` - make a new set of recovery codes.
   - `DELETE /api/account/taste-data` - clear feedback, ratings, and hidden movies.
   - `DELETE /api/account` - delete the account and all its data.
+  - `GET|POST|DELETE /api/account/merge` - preview, confirm, or cancel a waiting account merge. An offer lasts 10 minutes.
 
 ## Requirements
 
@@ -79,6 +82,7 @@ These diagrams predate the site's own recommendation engine, so they still show 
 - `YOUTUBE_API_KEY` - (optional) YouTube Data API v3 key for automatic video-essay embeds. Without it, the video-essay section stays hidden.
 - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` - (optional) Turso database credentials for account storage. For local development, a `file:` URL such as `file:local.db` works without a token.
 - `SESSION_SECRET` - required when account storage is enabled; use a long random string. Changing it logs everyone out and makes every saved recovery code stop working.
+- `SITE_PIN` - PIN of 4 to 12 digits that keeps the whole site private. While it is blank or invalid the site stays locked for everyone; set it to `off` to open the site. Six or more digits are much harder to guess.
 - `AUTH_INVITE_CODE` - (optional) shared code required for new accounts when set, including new Google users.
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` - (optional) Google sign-in. It stays off until all three are set and accounts are enabled.
 - `CHAT_DAILY_LIMIT` - (optional) most chat messages the whole site sends to Gemini per UTC day; defaults to `500`. `0` turns chat replies off.
@@ -163,7 +167,8 @@ The tests use temporary file databases, a stub engine, and a fake Google provide
 
 - Server: `src/server.js` - routes, TMDB, Gemini chat, and password accounts.
 - Recommendation engine: `src/recommender.js`.
-- Accounts and privacy: `src/account.js` (Google sign-in routes, export, deletion, hidden movies), `src/google-oauth.js` (sign-in protocol), and `src/database.js` (tables and migrations).
+- Accounts and privacy: `src/account.js` (Google sign-in routes, export, deletion, hidden movies), `src/account-merge.js` (merging a Google-only account), `src/google-oauth.js` (sign-in protocol), and `src/database.js` (tables and migrations).
+- Site lock: `src/site-lock.js` (PIN check and what a locked visitor can load), with `public/lock.html`, `public/lock.css`, and `public/lock.js`. The poster wall is shared through `public/poster-wall.js`.
 - Passwords and limits: `src/passwords.js` (hashing and recovery codes), `src/password-routes.js`, and `src/rate-limit.js`.
 - HTTP helpers: `src/http.js` - request bodies, cookies, origin checks, and security headers.
 - Tests: `test/`.

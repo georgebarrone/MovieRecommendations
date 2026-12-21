@@ -85,6 +85,8 @@ async function initializeSchema(db) {
     "INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5)"
   );
   await addColumn(db, "sessions", "google_confirmed_at", "TEXT");
+  await addColumn(db, "sessions", "merge_user_id", "INTEGER");
+  await addColumn(db, "sessions", "merge_requested_at", "TEXT");
 }
 
 // Adds a column that an older database does not have yet.

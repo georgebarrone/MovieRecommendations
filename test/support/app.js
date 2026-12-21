@@ -34,6 +34,7 @@ async function startApp({ env = {}, options = {}, prepareDatabase } = {}) {
     SESSION_SECRET: "test-session-secret",
     TMDB_API_KEY: "test-tmdb-key",
     TRUST_PROXY_HOPS: "1",
+    SITE_PIN: "off",
     ...env
   });
 

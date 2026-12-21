@@ -17,6 +17,7 @@ function createAccountRoutes({
   clearSessionCookie,
   getSessionId,
   confirmIdentity,
+  merge,
   limits,
   isUniqueConstraintError,
   formatFeedbackRow,
@@ -177,7 +178,18 @@ function createAccountRoutes({
       }
 
       const linkedUserId = await findGoogleUserId(identity.subject);
-      return linkedUserId === user.id ? "google-linked" : "google-already-linked";
+
+      if (linkedUserId === user.id) {
+        return "google-linked";
+      }
+
+      // Another account holds it: offer a merge, but only to the session that started the flow.
+      const sessionId = getSessionId(req);
+      const isOffered =
+        linkedUserId &&
+        createSessionBinding(sessionId) === flow.session &&
+        (await merge.offerMerge(user.id, linkedUserId, sessionId));
+      return isOffered ? "google-merge-available" : "google-already-linked";
     }
 
     return "google-linked";

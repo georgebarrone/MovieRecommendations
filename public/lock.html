@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Enter PIN</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
+    <link rel="stylesheet" href="/styles.css?v=lock-1">
+    <link rel="stylesheet" href="/lock.css?v=lock-1">
+  </head>
+  <body>
+    <div class="poster-wall" id="poster-wall" aria-hidden="true"></div>
+
+    <main class="lock-page">
+      <form class="lock-box" id="lock-form" novalidate>
+        <h1><label for="lock-pin">Enter PIN</label></h1>
+        <input
+          id="lock-pin"
+          type="password"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="12"
+          aria-describedby="lock-status"
+          autofocus
+        >
+        <button id="lock-button" type="submit">Unlock</button>
+        <p id="lock-status" role="status"></p>
+      </form>
+    </main>
+
+    <script src="/poster-wall.js?v=lock-1"></script>
+    <script src="/lock.js?v=lock-1"></script>
+  </body>
+</html>

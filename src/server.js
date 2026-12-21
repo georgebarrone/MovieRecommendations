@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { createClient } = require("@libsql/client");
 const { createAccountRoutes, parseMovieId } = require("./account");
+const { createAccountMerge } = require("./account-merge");
 const { initializeSchema } = require("./database");
 const { CALLBACK_PATH, createGoogleOAuth, isValidRedirectUri } = require("./google-oauth");
 const {
@@ -28,6 +29,7 @@ const {
 } = require("./passwords");
 const { createRateLimits } = require("./rate-limit");
 const { createRecommender, sanitizeFilters } = require("./recommender");
+const { createSiteLock } = require("./site-lock");
 
 // Project paths keep static file serving anchored to the repository root.
 const ROOT = path.resolve(__dirname, "..");
@@ -49,6 +51,7 @@ const YOUTUBE_API_KEY = cleanSecret(process.env.YOUTUBE_API_KEY);
 const TURSO_DATABASE_URL = cleanSecret(process.env.TURSO_DATABASE_URL);
 const TURSO_AUTH_TOKEN = cleanSecret(process.env.TURSO_AUTH_TOKEN);
 const SESSION_SECRET = cleanSecret(process.env.SESSION_SECRET);
+const SITE_PIN = process.env.SITE_PIN;
 const AUTH_INVITE_CODE = cleanSecret(process.env.AUTH_INVITE_CODE);
 const GOOGLE_CLIENT_ID = cleanSecret(process.env.GOOGLE_CLIENT_ID);
 const GOOGLE_CLIENT_SECRET = cleanSecret(process.env.GOOGLE_CLIENT_SECRET);
@@ -244,6 +247,12 @@ function createServer({
     chatDailyLimit: CHAT_DAILY_LIMIT,
     trustProxyHops: TRUST_PROXY_HOPS
   });
+  const lock = createSiteLock({ sitePin: SITE_PIN, secret: SESSION_SECRET, limits, now });
+
+  if (lock.needsPin) {
+    console.log("The site is locked. Set SITE_PIN to 4 to 12 digits, or to off to open it to everyone.");
+  }
+
   const google = isGoogleConfigured()
     ? createGoogleOAuth({
         clientId: GOOGLE_CLIENT_ID,
@@ -265,6 +274,11 @@ function createServer({
     limits,
     secret: SESSION_SECRET
   });
+  const merge = createAccountMerge({
+    getDb: getDbClient,
+    requireCurrentUser,
+    getSessionId
+  });
   const account = createAccountRoutes({
     getDb: getDbClient,
     requireCurrentUser,
@@ -275,6 +289,7 @@ function createServer({
     clearSessionCookie,
     getSessionId,
     confirmIdentity: passwords.confirmIdentity,
+    merge,
     limits,
     isUniqueConstraintError,
     formatFeedbackRow,
@@ -290,6 +305,7 @@ function createServer({
 
   // Each route is keyed by method and exact path.
   const routes = new Map([
+    ["POST /api/unlock", (url, req, res) => lock.unlock(req, res)],
     ["GET /api/site-config", (url, req, res) => handleSiteConfig(res)],
     ["GET /api/auth/me", (url, req, res) => handleAuthMe(req, res)],
     ["POST /api/auth/register", (url, req, res) => handleAuthRegister(limits, req, res)],
@@ -307,6 +323,9 @@ function createServer({
       (url, req, res) => passwords.renewRecoveryCodes(req, res)
     ],
     ["DELETE /api/account", (url, req, res) => account.deleteAccount(req, res)],
+    ["GET /api/account/merge", (url, req, res) => merge.showMerge(req, res)],
+    ["POST /api/account/merge", (url, req, res) => merge.confirmMerge(req, res)],
+    ["DELETE /api/account/merge", (url, req, res) => merge.cancelMerge(req, res)],
     ["GET /api/profile", (url, req, res) => handleProfile(req, res)],
     ["GET /api/movies/feedback", handleGetMovieFeedback],
     ["POST /api/movies/feedback", (url, req, res) => handleSaveMovieFeedback(req, res)],
@@ -349,6 +368,10 @@ function createServer({
 
       if (!isAllowedOrigin(req)) {
         throw new HttpError(403, "That request did not come from this site.");
+      }
+
+      if (lock.block(url.pathname, req, res, serveStatic)) {
+        return;
       }
 
       const route = routes.get(`${req.method} ${url.pathname}`);

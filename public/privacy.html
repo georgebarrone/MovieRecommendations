@@ -8,8 +8,8 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="/styles.css?v=overhaul-2">
-    <link rel="stylesheet" href="/site.css?v=overhaul-2">
+    <link rel="stylesheet" href="/styles.css?v=lock-1">
+    <link rel="stylesheet" href="/site.css?v=lock-1">
   </head>
   <body class="text-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -49,7 +49,7 @@
               <li><strong>Google link:</strong> if you sign in with Google, we keep the ID number Google gives us for your Google account and the date you linked it.</li>
               <li><strong>Movies you save:</strong> your watch list, watched movies, likes, dislikes, and star ratings, with dates and the part of the site you saved each one from.</li>
               <li><strong>Hidden movies:</strong> the titles you mark "Not interested".</li>
-              <li><strong>Sign-in sessions:</strong> a scrambled (hashed) session ID with its start and end dates, and the last time you confirmed it was you with Google, if you did.</li>
+              <li><strong>Sign-in sessions:</strong> a scrambled (hashed) session ID with its start and end dates, and the last time you confirmed it was you with Google, if you did. While an account merge waits for your answer, the session also notes which account would be merged and when you asked.</li>
             </ul>
             <p>
               We use this to sign you in, show your lists, and choose better recommendations. The site's
@@ -83,6 +83,7 @@
             <h2>Cookies and browser storage</h2>
             <ul>
               <li><strong>Sign-in cookie</strong> (<code>movie_match_session</code>): keeps you signed in for up to 30 days. Logging out removes it.</li>
+              <li><strong>Unlock cookie</strong> (<code>need_a_rec_unlocked</code>): remembers that this browser entered the site PIN, while the site is private. It lasts up to 30 days and does not contain the PIN.</li>
               <li><strong>Google sign-in cookie</strong> (<code>need_a_rec_google</code>): protects the trip to Google and back. It lasts up to 10 minutes and is set only when you use Google sign-in.</li>
               <li><strong><code>need-a-rec-motion</code></strong>: remembers whether you paused the moving background.</li>
               <li><strong><code>need-a-rec-filters</code></strong>: remembers your runtime, decade, and streaming filters.</li>
@@ -174,6 +175,7 @@
             <h2>Your choices</h2>
             <p>Sign in, open the menu under your name, and choose <strong>Account &amp; data</strong> to:</p>
             <ul>
+              <li><strong>Merge accounts.</strong> If you also made an account with Google, choose Link Google from your password account. After you confirm, the Google account's saved and hidden movies move to your password account and the Google-only account is deleted. This cannot be undone.</li>
               <li><strong>Download your data</strong> as a JSON file. It leaves out your password hash, recovery codes, and session IDs, but shows how many codes are unused and when they were made.</li>
               <li><strong>Clear your taste data</strong>, which removes your saved movies, ratings, and hidden movies but keeps your account.</li>
               <li><strong>Delete your account</strong>, which removes your account and everything stored with it from our database. It also clears the filters and hidden movies saved in the browser you use to delete it, but not your background motion choice. Other browsers you have used keep theirs until you clear them.</li>
@@ -219,6 +221,6 @@
       </nav>
     </footer>
 
-    <script src="/site.js?v=overhaul-2"></script>
+    <script src="/site.js?v=lock-1"></script>
   </body>
 </html>

@@ -1,0 +1,68 @@
+/* The PIN page floats one small box over the poster wall. */
+.lock-page {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  min-height: 100vh;
+  padding: 24px;
+  place-items: center;
+}
+
+.lock-box {
+  display: grid;
+  gap: 14px;
+  width: min(320px, 100%);
+  padding: 28px 24px 18px;
+  border: 1px solid var(--panel-line);
+  background: rgba(0, 0, 0, 0.86);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.lock-box h1 {
+  margin: 0;
+  font-family: var(--display-font);
+  font-size: 1.7rem;
+  font-weight: 400;
+}
+
+.lock-box input,
+.lock-box button {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--panel-line);
+  border-radius: 0;
+  font-size: 1rem;
+}
+
+.lock-box input {
+  color: var(--ink);
+  background: #000;
+  font-size: 1.4rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.lock-box button {
+  color: var(--film-text);
+  background: var(--film-field);
+  cursor: pointer;
+}
+
+.lock-box button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lock-box input:focus-visible,
+.lock-box button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.lock-box p {
+  min-height: 1.3em;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.3;
+}

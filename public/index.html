@@ -8,14 +8,14 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="/styles.css?v=overhaul-2">
-    <link rel="stylesheet" href="/features.css?v=overhaul-2">
-    <link rel="stylesheet" href="/site.css?v=overhaul-2">
+    <link rel="stylesheet" href="/styles.css?v=lock-1">
+    <link rel="stylesheet" href="/features.css?v=lock-1">
+    <link rel="stylesheet" href="/site.css?v=lock-1">
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <!-- The poster wall is decorative background art that is populated and animated by app.js. -->
+    <!-- The poster wall is decorative background art that is populated and animated by poster-wall.js. -->
     <div class="poster-wall" id="poster-wall" aria-hidden="true"></div>
 
     <main class="theater-shell" id="home-view">
@@ -736,6 +736,17 @@
               <p id="signin-google-text"></p>
               <button class="small-button" id="google-link-button" type="button">Link Google</button>
             </div>
+            <p class="field-hint" id="merge-hint" hidden>
+              Want this together with a username and password account? Log out, sign in with that
+              username and password, then choose Link Google.
+            </p>
+            <div class="danger-confirm" id="merge-panel" role="group" aria-label="Merge accounts" aria-describedby="merge-warning" hidden>
+              <p id="merge-warning"></p>
+              <div class="danger-actions">
+                <button class="small-button danger-button" id="merge-yes" type="button" aria-describedby="merge-warning">Merge accounts</button>
+                <button class="small-button" id="merge-no" type="button" aria-describedby="merge-warning">Not now</button>
+              </div>
+            </div>
           </section>
 
           <section class="account-data-section" aria-labelledby="recovery-title">
@@ -932,7 +943,8 @@
     <button class="motion-toggle" id="motion-toggle" type="button">Pause background</button>
 
     <!-- The browser app script wires the static markup to API calls and UI state. -->
-    <script src="/app.js?v=overhaul-2"></script>
-    <script src="/site.js?v=overhaul-2"></script>
+    <script src="/poster-wall.js?v=lock-1"></script>
+    <script src="/app.js?v=lock-1"></script>
+    <script src="/site.js?v=lock-1"></script>
   </body>
 </html>

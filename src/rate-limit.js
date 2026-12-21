@@ -26,6 +26,8 @@ const ALLOWANCES = {
 const ACCOUNT_BACKOFF = { free: 5, baseMs: 5 * SECOND, maxMs: 5 * MINUTE, forgetMs: 30 * MINUTE };
 const IP_BACKOFF = { free: 20, baseMs: 5 * SECOND, maxMs: 5 * MINUTE, forgetMs: 30 * MINUTE };
 const USERNAME_BACKOFF = { free: 50, baseMs: SECOND, maxMs: MINUTE, forgetMs: HOUR };
+// Bounds PIN guesses across all addresses, with short waits so the owner is never shut out for long.
+const UNLOCK_BACKOFF = { free: 50, baseMs: SECOND, maxMs: MINUTE, forgetMs: HOUR };
 const KNOWN_LOGIN_MS = 7 * DAY;
 
 // Keeps a bounded set of entries, dropping expired ones first and then the least recently used.
@@ -116,6 +118,8 @@ function createRateLimits({ now = Date.now, chatDailyLimit, trustProxyHops = 0 }
     Object.entries(ALLOWANCES).map(([name, options]) => [name, createAllowance(options, now)])
   );
   const passwordChecks = createBackoff(ACCOUNT_BACKOFF, now);
+  const unlockAddresses = createBackoff(ACCOUNT_BACKOFF, now);
+  const unlockSite = createBackoff(UNLOCK_BACKOFF, now);
   const login = createCredentialLimit(now);
   const reset = createCredentialLimit(now);
   const chatDay = { day: 0, used: 0 };
@@ -163,9 +167,24 @@ function createRateLimits({ now = Date.now, chatDailyLimit, trustProxyHops = 0 }
     return () => passwordChecks.clear(user.id);
   }
 
+  // Counts a try at the site PIN and returns the function to call when it was right.
+  function startUnlock(req) {
+    const address = getAddress(req);
+    takeAll([
+      [unlockAddresses, address],
+      [unlockSite, "site"]
+    ]);
+    return () => {
+      unlockAddresses.clear(address);
+      unlockSite.refund("site");
+    };
+  }
+
   const stores = [
     ...Object.values(allowances).map((allowance) => allowance.store),
     passwordChecks.store,
+    unlockAddresses.store,
+    unlockSite.store,
     ...login.stores,
     ...reset.stores
   ];
@@ -181,6 +200,7 @@ function createRateLimits({ now = Date.now, chatDailyLimit, trustProxyHops = 0 }
     useAllowance,
     useChat,
     startPasswordCheck,
+    startUnlock,
     startLogin: (req, username) => login.start(getAddress(req), username),
     startReset(req, username) {
       const succeed = reset.start(getAddress(req), username);
