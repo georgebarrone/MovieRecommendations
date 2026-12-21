@@ -44,6 +44,7 @@
   --film-field: #f8f6ee;
   --film-text: #121212;
   --stage-film-height: 24px;
+  --focus-ring: 3px solid #ffffff;
 }
 
 /* Global layout defaults keep sizing predictable and typography consistent. */
@@ -160,6 +161,8 @@ button,
 input,
 textarea {
   font-family: var(--text-font);
+  /* This equals the 13.33px browser default but grows with the reader's text size. */
+  font-size: 0.8333rem;
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -173,6 +176,12 @@ h2,
 h3,
 p {
   margin-top: 0;
+}
+
+/* Keyboard focus is a solid white frame; the black gap keeps it readable on cream and on artwork. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* The theater shell centers the main home experience above the poster wall. */
@@ -196,7 +205,7 @@ p {
 
 .account-button {
   width: min(260px, 100%);
-  padding: 0 20px 6px;
+  padding: 12px 20px 18px;
   font-size: 0.88rem;
   line-height: 1.05;
   overflow-wrap: anywhere;
@@ -235,7 +244,11 @@ p {
 .account-menu button:focus-visible {
   color: #050505;
   background: rgba(255, 255, 255, 0.88);
-  outline: none;
+}
+
+.account-menu button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -5px;
 }
 
 /* The marquee uses layered gradients to imitate a film-strip sign behind the title. */
@@ -463,7 +476,6 @@ h2 {
 .poster-add-button:hover,
 .poster-add-button:focus-visible {
   border-color: #fff;
-  outline: none;
   box-shadow:
     0 0 0 3px rgba(255, 255, 255, 0.16),
     0 18px 36px rgba(0, 0, 0, 0.38);
@@ -538,7 +550,10 @@ h2 {
 .remove-movie:focus-visible {
   color: #080808;
   background: rgba(255, 255, 255, 0.92);
-  outline: none;
+}
+
+.remove-movie:focus-visible {
+  box-shadow: 0 0 0 2px #000;
 }
 
 /* Film-strip buttons share one visual system across search, account, watchlist, and feedback actions. */
@@ -608,7 +623,7 @@ h2 {
 .pick-results-button {
   width: min(330px, 100%);
   margin: 0;
-  padding: 0 22px 6px;
+  padding: 12px 22px 18px;
 }
 
 .pick-results-button[hidden] {
@@ -623,7 +638,7 @@ h2 {
 .feedback-action-button,
 .watchlist-remove-button {
   min-width: 108px;
-  padding: 0 28px 6px;
+  padding: 12px 28px 18px;
 }
 
 .pick-search-button:hover,
@@ -649,7 +664,6 @@ h2 {
   color: #050505;
   --film-hole: #fff;
   --film-field: #ffffff;
-  outline: none;
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.24),
     inset 0 0 0 1px rgba(0, 0, 0, 0.84),
@@ -813,7 +827,6 @@ textarea {
     inset 0 13px 0 rgba(0, 0, 0, 0.04),
     inset 0 -13px 0 rgba(0, 0, 0, 0.04);
   caret-color: #111;
-  outline: none;
 }
 
 input {
@@ -831,10 +844,13 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color: rgba(0, 0, 0, 0.58);
+  opacity: 1;
 }
 
 input:focus,
 textarea:focus {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
   --film-hole: #fff;
   --film-field: #ffffff;
   box-shadow:
@@ -988,6 +1004,7 @@ textarea:focus {
   display: grid;
   place-items: start center;
   padding: min(18vh, 120px) 16px 24px;
+  overflow-y: auto;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(4px);
 }
@@ -1064,7 +1081,7 @@ textarea:focus {
 .feedback-action-button {
   min-height: 42px;
   min-width: 150px;
-  padding: 0 18px 5px;
+  padding: 11px 18px 16px;
   font-size: 0.82rem;
 }
 
@@ -1098,7 +1115,6 @@ textarea:focus {
 .library-close:focus-visible {
   color: #fff;
   background: rgba(255, 255, 255, 0.16);
-  outline: none;
 }
 
 /* Account modal styles cover login, registration, signed-in status, and profile actions. */
@@ -1135,8 +1151,8 @@ textarea:focus {
 }
 
 .account-tab:focus-visible {
-  outline: 3px solid rgba(255, 255, 255, 0.18);
-  outline-offset: 2px;
+  outline: 2px solid currentColor;
+  outline-offset: -6px;
 }
 
 .account-form {
@@ -1274,7 +1290,7 @@ textarea:focus {
 .watchlist-back-button {
   min-width: 108px;
   min-height: 48px;
-  padding: 0 22px 6px;
+  padding: 12px 22px 18px;
   font-size: 0.86rem;
 }
 
@@ -1359,7 +1375,6 @@ textarea:focus {
 .watchlist-movie-button:focus-visible {
   border-color: rgba(255, 255, 255, 0.58);
   background: rgba(255, 255, 255, 0.12);
-  outline: none;
 }
 
 .watchlist-poster {
@@ -1385,7 +1400,7 @@ textarea:focus {
   width: 100%;
   min-height: 42px;
   min-width: 0;
-  padding: 0 14px 5px;
+  padding: 11px 14px 16px;
   font-size: 0.8rem;
 }
 
@@ -1603,8 +1618,12 @@ textarea:focus {
 }
 
 .related-movie-trailer-link:focus-visible {
-  outline: 3px solid rgba(255, 255, 255, 0.9);
+  outline: var(--focus-ring);
   outline-offset: -3px;
+}
+
+.related-movie-trailer-link:focus-visible::after {
+  box-shadow: inset 0 0 0 6px #000;
 }
 
 .related-movie-trailer-label {
@@ -1685,6 +1704,7 @@ textarea:focus {
 
 .related-movie-provider-link {
   display: inline-block;
+  min-height: 24px;
   margin-top: 10px;
   color: rgba(255, 255, 255, 0.9);
   text-decoration: underline;
@@ -1724,6 +1744,7 @@ textarea:focus {
 
 .related-movie-essay-title {
   display: inline-block;
+  min-height: 24px;
   margin-top: 12px;
   color: var(--ink);
   font-weight: 700;
@@ -1763,8 +1784,7 @@ textarea:focus {
   cursor: pointer;
 }
 
-.related-movie-card:hover,
-.related-movie-card:focus-visible {
+.related-movie-card:hover {
   outline: 1px solid rgba(255, 255, 255, 0.5);
   outline-offset: -1px;
 }
@@ -1923,6 +1943,10 @@ textarea:focus {
   text-align: left;
 }
 
+.movie-result:focus-visible {
+  outline-offset: -3px;
+}
+
 .movie-result:hover,
 .movie-results [aria-selected="true"] .movie-result {
   border-color: rgba(255, 255, 255, 0.58);
@@ -1965,6 +1989,8 @@ textarea:focus {
 }
 
 .result-copy strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--ink);
   font-size: 0.94rem;
 }
@@ -2239,6 +2265,10 @@ textarea:focus {
     width: min(300px, 100%);
   }
 
+  textarea {
+    min-height: 102px;
+  }
+
   .messages {
     min-height: 320px;
   }
@@ -2310,5 +2340,50 @@ textarea:focus {
 
   .taste-tuner-poster {
     width: 64px;
+  }
+}
+
+/* Reduced-motion visitors get instant state changes instead of fades and smooth scrolling. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High-contrast modes drop painted strips, so controls and panels get real borders in system colors. */
+@media (forced-colors: active) {
+  button,
+  input,
+  textarea,
+  select,
+  .external-link-button,
+  .related-movie-card,
+  .stage-stack,
+  .watchlist-page-shell,
+  .marquee {
+    border: 1px solid CanvasText !important;
+    color: CanvasText !important;
+    background-color: Canvas !important;
+    background-image: none !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder,
+  .marquee-title {
+    color: CanvasText;
+  }
+
+  .account-tab.is-active,
+  .movie-results [aria-selected="true"] .movie-result {
+    border: 3px solid Highlight !important;
+  }
+
+  button:disabled {
+    border-color: GrayText !important;
+    color: GrayText !important;
+    opacity: 1;
   }
 }

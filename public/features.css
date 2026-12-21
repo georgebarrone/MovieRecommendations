@@ -1,0 +1,982 @@
+/* Small outlined buttons are the quiet partner to the film-strip buttons. */
+.small-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 0;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.82rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.small-button[hidden] {
+  display: none;
+}
+
+.small-button:hover {
+  color: #050505;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.small-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+/* Hints and their links stay readable without competing with the controls. */
+.field-hint {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.field-hint a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+/* Headings that only receive focus from script do not need a ring. */
+#related-results-title:focus,
+#watchlist-title:focus,
+#recovery-codes-title:focus,
+#taste-tuner-movie-title:focus {
+  outline: none;
+}
+
+/* The site notice stays empty until a sign-in or account result needs reporting. */
+.site-notice {
+  width: min(900px, 100%);
+  margin: 0 auto;
+}
+
+.site-notice p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.site-notice.is-visible {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  background: rgba(0, 0, 0, 0.9);
+}
+
+.site-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Selects share the film-strip surface used by the text inputs, plus a small arrow. */
+.film-select {
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 36px 16px 18px;
+  border: 0;
+  border-radius: 0;
+  color: var(--film-text);
+  appearance: none;
+  background-color: var(--film-black);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--film-text) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--film-text) 50%),
+    linear-gradient(
+      90deg,
+      transparent 0 7px,
+      var(--film-hole) 7px 15px,
+      transparent 15px 100%
+    ),
+    linear-gradient(
+      90deg,
+      transparent 0 7px,
+      var(--film-hole) 7px 15px,
+      transparent 15px 100%
+    ),
+    linear-gradient(var(--film-field), var(--film-field));
+  background-position:
+    right 25px top 23px,
+    right 20px top 23px,
+    left var(--film-hole-offset-y),
+    left calc(100% - var(--film-hole-height) - var(--film-hole-offset-y)),
+    var(--film-edge) var(--film-edge);
+  background-repeat: no-repeat, no-repeat, round no-repeat, round no-repeat, no-repeat;
+  background-size:
+    5px 5px,
+    5px 5px,
+    var(--film-hole-step) var(--film-hole-height),
+    var(--film-hole-step) var(--film-hole-height),
+    calc(100% - var(--film-edge) - var(--film-edge)) calc(100% - var(--film-edge) - var(--film-field-bottom-band));
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.78);
+  font-family: var(--text-font);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.film-select option {
+  color: var(--film-text);
+  background: var(--film-field);
+}
+
+/* Filters fold into one line under the poster picks until they are opened. */
+.filter-panel {
+  width: min(560px, 100%);
+  margin: 18px auto 0;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+}
+
+.filter-toggle::after {
+  width: 0;
+  margin-left: 9px;
+  border-top: 6px solid currentColor;
+  border-right: 5px solid transparent;
+  border-left: 5px solid transparent;
+  content: "";
+}
+
+.filter-toggle[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.filter-summary {
+  min-width: 0;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.filter-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+}
+
+.filter-fields[hidden],
+.filter-hidden[hidden] {
+  display: none;
+}
+
+.filter-field {
+  min-width: 0;
+}
+
+.filter-field label,
+.filter-services legend {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.82rem;
+}
+
+.filter-services,
+.filter-hint,
+.filter-hidden {
+  grid-column: 1 / -1;
+}
+
+.filter-services {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 11px 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.82rem;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.check-option:hover,
+.check-option:has(input:checked) {
+  border-color: #fff;
+}
+
+/* Checkboxes drop the film-strip input surface for a small cream square. */
+.check-option input {
+  display: grid;
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  appearance: none;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.check-option input:checked {
+  background: var(--film-field);
+}
+
+.check-option input:checked::before {
+  width: 5px;
+  height: 10px;
+  margin-top: -3px;
+  border: solid var(--film-text);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.filter-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.filter-hidden p {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+/* Genre suggestions sit under the search box as a single quiet row. */
+.genre-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(560px, 100%);
+  margin: 14px auto 0;
+}
+
+.genre-section > .field-hint {
+  margin-top: 12px;
+}
+
+.chat-privacy-note {
+  margin-top: 10px;
+}
+
+/* Result tools hold Back, Undo, and the next step between the status line and the cards. */
+.related-results-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 14px;
+}
+
+.related-results-tools:empty {
+  display: none;
+}
+
+.related-results-tools .related-results-back {
+  min-height: 36px;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+}
+
+.related-results-status {
+  line-height: 1.45;
+}
+
+/* Cards are plain containers; the title button stretches over the poster and copy. */
+.related-movie-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.related-movie-open {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.related-movie-open::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+}
+
+.related-movie-open:focus-visible {
+  outline: none;
+}
+
+.related-movie-open:focus-visible::after {
+  outline: var(--focus-ring, 3px solid #fff);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #000;
+}
+
+.related-movie-copy {
+  flex: 1;
+}
+
+.related-movie-copy .related-movie-facts,
+.related-movie-copy .related-movie-reason {
+  display: block;
+  margin-bottom: 8px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.related-movie-copy .related-movie-facts {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.related-movie-copy .related-movie-overview {
+  -webkit-line-clamp: 4;
+}
+
+.related-movie-choices {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px 12px;
+}
+
+.related-movie-choices .small-button {
+  flex: 1 1 120px;
+}
+
+.related-movie-content .related-movie-choices {
+  padding: 0;
+}
+
+.related-movie-detail .related-movie-description .related-movie-detail-facts {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.related-movie-detail .related-movie-score-row {
+  margin: 10px 0 12px;
+}
+
+[data-slot="essay"]:empty,
+[data-slot="providers"]:empty {
+  display: none;
+}
+
+/* Sign-in messages sit above the form so they are seen before the fields they mention. */
+#account-status {
+  min-height: 0;
+  margin: 0;
+  color: var(--ink);
+}
+
+#account-status:not(:empty) {
+  margin-bottom: 14px;
+}
+
+/* Account sign-in puts Google's light button inside a film-strip frame. */
+.account-invite {
+  margin-bottom: 14px;
+}
+
+.account-invite[hidden],
+.google-signin[hidden],
+.account-tabs[hidden],
+.account-data-section [hidden],
+#account-auth-panel[hidden],
+#reset-form[hidden] {
+  display: none;
+}
+
+.google-frame {
+  padding: 12px;
+  background-color: var(--film-black);
+  background-image:
+    linear-gradient(90deg, transparent 0 7px, var(--film-hole) 7px 15px, transparent 15px 100%),
+    linear-gradient(90deg, transparent 0 7px, var(--film-hole) 7px 15px, transparent 15px 100%);
+  background-position:
+    left var(--film-hole-offset-y),
+    left calc(100% - var(--film-hole-offset-y));
+  background-repeat: round no-repeat;
+  background-size: var(--film-hole-step) var(--film-hole-height);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* Colors, type, and spacing here follow Google's button rules, so they skip the site palette. */
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid #747775;
+  border-radius: 0;
+  color: #1f1f1f;
+  background: #fff;
+  font-family: "Google Sans", Roboto, Arial, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+}
+
+.google-button svg {
+  flex: 0 0 20px;
+}
+
+.google-button:hover {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.google-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 0.82rem;
+}
+
+.account-divider::before,
+.account-divider::after {
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.34);
+  content: "";
+}
+
+.account-form .field-hint {
+  margin-top: -3px;
+}
+
+/* Text buttons read as links but stay real buttons with a full-size target. */
+.text-button {
+  justify-self: start;
+  min-height: 34px;
+  padding: 6px 0;
+  border: 0;
+  color: var(--ink);
+  background: none;
+  font-size: 0.86rem;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.text-button[hidden] {
+  display: none;
+}
+
+.text-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+#forgot-password-button {
+  margin-top: 6px;
+}
+
+.account-note {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.account-privacy-note {
+  margin-top: 14px;
+}
+
+/* The watch list title is the page heading, matching the large display type it had before. */
+.watchlist-title {
+  grid-column: 2;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display-font);
+  font-size: clamp(2.1rem, 6vw, 4rem);
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.watchlist-tabs {
+  width: min(420px, 100%);
+  margin: 0 auto;
+}
+
+.watchlist-panel {
+  display: grid;
+  gap: 16px;
+}
+
+/* Watch list tools line up the title filter, sort order, and random pick. */
+.watchlist-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.watchlist-tools .feedback-action-button {
+  min-height: 54px;
+}
+
+/* The random pick gets one wide frame above the grid. */
+.watchlist-pick {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.watchlist-pick[hidden] {
+  display: none;
+}
+
+.watchlist-pick-copy .movie-fit-label {
+  margin: 0 0 8px;
+}
+
+.watchlist-pick-copy h2 {
+  margin: 0 0 14px;
+  font-size: clamp(1.3rem, 4vw, 2rem);
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.watchlist-pick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.watchlist-pick-actions .external-link-button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+
+/* Watch list cards now carry a visible title, reaction, and rating under the poster. */
+.watchlist-card {
+  align-content: start;
+}
+
+.watchlist-card-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--text-font);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.watchlist-card-status {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.82rem;
+}
+
+.watchlist-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.watchlist-card-actions .small-button {
+  flex: 1 1 66px;
+  padding: 8px 6px;
+}
+
+/* Star ratings are radio buttons: the native control covers each star but stays invisible. */
+.star-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.star-options {
+  display: flex;
+}
+
+.star-option {
+  position: relative;
+  width: 26px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.star-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.star-option svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 2px 1px;
+  fill: transparent;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.star-option.is-filled svg,
+.star-option:hover svg {
+  fill: var(--film-field);
+}
+
+.star-option:has(input:focus-visible) {
+  outline: var(--focus-ring, 3px solid #fff);
+  outline-offset: 0;
+}
+
+.star-clear {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+}
+
+.movie-feedback-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 16px 18px 0;
+}
+
+.movie-feedback-rating:empty {
+  display: none;
+}
+
+.movie-feedback-rating p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.taste-profile-hidden {
+  grid-column: 1 / -1;
+}
+
+/* The account data and recovery code dialogs follow the library dialogs' black panel. */
+.account-data-modal,
+.recovery-codes-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: start center;
+  padding: min(10vh, 80px) 16px 24px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.account-data-modal[hidden],
+.recovery-codes-modal[hidden] {
+  display: none;
+}
+
+/* Recovery codes sit above the dialog that asked for them. */
+.recovery-codes-modal {
+  z-index: 30;
+}
+
+.recovery-codes-popover {
+  width: min(520px, 100%);
+  max-height: none;
+  overflow: visible;
+}
+
+.recovery-codes-body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 18px;
+}
+
+.recovery-codes-body p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.recovery-codes-body .danger-actions {
+  margin: 0;
+}
+
+.recovery-code-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 0;
+  padding: 14px 14px 14px 44px;
+  border: 2px solid #fff;
+  background: #000;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.recovery-confirm {
+  justify-self: start;
+}
+
+.recovery-codes-status {
+  min-height: 1.3em;
+}
+
+.account-data-popover {
+  width: min(600px, 100%);
+  max-height: none;
+  overflow: visible;
+}
+
+/* Results stay in view while the lower sections are being used. */
+.account-data-popover > .library-status {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 10px 18px;
+  color: var(--ink);
+  background: #050505;
+}
+
+.account-data-popover > .library-status:empty {
+  min-height: 0;
+  padding: 0;
+}
+
+.account-data-body {
+  display: grid;
+  gap: 16px;
+  padding: 10px 18px 18px;
+}
+
+.account-data-section {
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.account-data-section h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+.account-data-section p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.account-data-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.account-data-row[hidden] {
+  display: none;
+}
+
+#signin-google-row {
+  margin-top: 8px;
+}
+
+.account-data-row .small-button {
+  flex: 0 0 auto;
+}
+
+/* Confirmation steps open in place behind a heavier rule so they read as a full stop. */
+.danger-confirm {
+  margin-top: 14px;
+  padding: 14px;
+  border: 2px solid #fff;
+  background: #000;
+}
+
+.danger-confirm[hidden] {
+  display: none;
+}
+
+.danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.danger-button {
+  border-color: #fff;
+  color: #050505;
+  background: var(--film-field);
+}
+
+.danger-button:hover {
+  background: #fff;
+}
+
+/* Tablets and phones stack the new tools and let each control use the full width. */
+@media (max-width: 700px) {
+  .film-select {
+    font-size: 16px;
+  }
+
+  .watchlist-title {
+    grid-column: 1;
+  }
+
+  .watchlist-tools {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .watchlist-tools .feedback-action-button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .related-movie-card {
+    display: grid;
+    align-items: start;
+  }
+
+  .related-movie-choices {
+    grid-column: 1 / -1;
+    padding-top: 10px;
+  }
+
+  .related-results-tools {
+    padding: 0 12px 14px;
+  }
+}
+
+@media (max-width: 460px) {
+  .filter-fields,
+  .watchlist-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watchlist-title {
+    font-size: 2.08rem;
+  }
+
+  .watchlist-pick {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .account-data-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .star-option {
+    width: 25px;
+  }
+}
+
+/* High-contrast modes hand checkboxes and stars back to system colors. */
+@media (forced-colors: active) {
+  .check-option input {
+    appearance: auto;
+  }
+
+  .check-option input::before {
+    display: none;
+  }
+
+  .star-option svg {
+    forced-color-adjust: none;
+    stroke: CanvasText;
+  }
+
+  .star-option.is-filled svg {
+    fill: Highlight;
+  }
+
+  .google-frame {
+    background-image: none;
+  }
+}
+
+/* The TMDB mark sits small above its required attribution notice. */
+.tmdb-logo {
+  display: block;
+  width: auto;
+  height: 12px;
+  margin: 0 auto 8px;
+}

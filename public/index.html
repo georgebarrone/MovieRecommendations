@@ -4,9 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Need a Movie Rec?</title>
-    <link rel="stylesheet" href="/styles.css?v=poster-wall-revert">
+    <meta name="description" content="Pick a few movies you love and get recommendations for what to watch next.">
+    <link rel="stylesheet" href="/styles.css?v=overhaul-1">
+    <link rel="stylesheet" href="/features.css?v=overhaul-1">
+    <link rel="stylesheet" href="/site.css?v=overhaul-1">
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
     <!-- The poster wall is decorative background art that is populated and animated by app.js. -->
     <div class="poster-wall" id="poster-wall" aria-hidden="true"></div>
 
@@ -23,15 +28,31 @@
         >
           Login / Create Account
         </button>
-        <div class="account-menu" id="account-menu" role="menu" hidden>
+        <div class="account-menu" id="account-menu" role="menu" aria-labelledby="account-button" hidden>
           <button id="account-menu-taste" type="button" role="menuitem">
             Taste Profile
           </button>
           <button id="account-menu-watchlist" type="button" role="menuitem">
             Watch List
           </button>
+          <button id="account-menu-data" type="button" role="menuitem">
+            Account &amp; data
+          </button>
           <button id="account-menu-logout" type="button" role="menuitem">
             Log out
+          </button>
+        </div>
+      </div>
+
+      <!-- The site notice reports sign-in results and other page-level outcomes. -->
+      <div class="site-notice" id="site-notice">
+        <p id="site-notice-text" role="status"></p>
+        <div class="site-notice-actions">
+          <button class="small-button" id="site-notice-action" type="button" hidden>
+            Make new codes
+          </button>
+          <button class="small-button" id="site-notice-dismiss" type="button" hidden>
+            Dismiss
           </button>
         </div>
       </div>
@@ -41,17 +62,80 @@
         <h1 class="marquee-title" id="site-title">Need a Rec?</h1>
       </section>
 
+      <!-- The section nav jumps between the tools stacked inside the stage. -->
+      <nav class="site-nav" id="site-nav" aria-label="Page sections">
+        <ul>
+          <li><a href="#mood">Mood picks</a></li>
+          <li><a href="#search">Search</a></li>
+          <li><a href="#taste">Taste</a></li>
+          <li><a href="#chat">Chat</a></li>
+        </ul>
+      </nav>
+
       <!-- The stage stack contains the main recommendation controls and chat surface. -->
-      <div class="stage-stack">
+      <div class="stage-stack" id="main-content" tabindex="-1">
         <!-- The mood section lets users pick up to four movies as taste signals. -->
-        <section class="mood-section" aria-labelledby="mood-title">
+        <section class="mood-section" id="mood" aria-labelledby="mood-title">
           <h2 id="mood-title">What's your movie mood?</h2>
 
-          <div class="poster-grid" id="poster-grid" aria-live="polite"></div>
+          <div class="poster-grid" id="poster-grid"></div>
+          <p class="sr-only" id="mood-status" role="status"></p>
+
+          <!-- Filters stay folded away and narrow every suggestion except chat. -->
+          <div class="filter-panel" id="filter-panel">
+            <div class="filter-bar">
+              <button
+                class="small-button filter-toggle"
+                id="filter-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="filter-fields"
+              >Filters</button>
+              <p class="filter-summary" id="filter-summary" role="status"></p>
+              <button class="small-button" id="filter-clear" type="button" hidden>
+                Clear filters
+              </button>
+            </div>
+
+            <div class="filter-fields" id="filter-fields" hidden>
+              <div class="filter-field">
+                <label for="filter-runtime">Runtime</label>
+                <select class="film-select" id="filter-runtime">
+                  <option value="">Any length</option>
+                  <option value="90">Under 90 minutes</option>
+                  <option value="120">Under 2 hours</option>
+                  <option value="150">Under 2.5 hours</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <label for="filter-decade">Decade</label>
+                <select class="film-select" id="filter-decade">
+                  <option value="">Any decade</option>
+                </select>
+              </div>
+              <fieldset class="filter-services">
+                <legend>Streaming on (US)</legend>
+                <div class="check-options" id="filter-providers"></div>
+              </fieldset>
+              <p class="field-hint filter-hint">
+                Filters also apply to genre and actor search, Surprise Me, and More like this.
+                Streaming data from JustWatch.
+              </p>
+              <div class="filter-hidden" id="filter-hidden" hidden>
+                <p id="filter-hidden-text"></p>
+                <button class="small-button" id="filter-hidden-reset" type="button">
+                  Bring them back
+                </button>
+              </div>
+            </div>
+          </div>
 
           <div class="mood-actions">
             <button class="pick-search-button" id="pick-search-button" type="button">
               Search based on picks
+            </button>
+            <button class="pick-search-button surprise-button" id="surprise-button" type="button">
+              Surprise Me
             </button>
             <button
               class="pick-results-button"
@@ -64,12 +148,14 @@
           </div>
 
           <p class="tmdb-credit">
-            This product uses the TMDB API but is not endorsed or certified by TMDB.
+            <img class="tmdb-logo" src="/assets/tmdb-logo.svg" alt="TMDB" width="92" height="12">
+            This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise
+            approved by TMDB.
           </p>
         </section>
 
         <!-- The genre section searches TMDB by genre phrase or actor name. -->
-        <section class="genre-section" aria-labelledby="genre-title">
+        <section class="genre-section" id="search" aria-labelledby="genre-title">
           <h2 id="genre-title">Search by genre or actor</h2>
           <form class="genre-actor-form" id="genre-actor-form">
             <label class="sr-only" for="genre-actor-input">Genre or actor</label>
@@ -82,10 +168,19 @@
             >
             <button type="submit">Search</button>
           </form>
+          <div class="genre-chips" id="genre-chips" role="group" aria-label="Suggested genres">
+            <button class="small-button" type="button" data-genre="Neo-noir">Neo-noir</button>
+            <button class="small-button" type="button" data-genre="Romantic comedy">Romantic comedy</button>
+            <button class="small-button" type="button" data-genre="Science fiction">Science fiction</button>
+            <button class="small-button" type="button" data-genre="Horror">Horror</button>
+            <button class="small-button" type="button" data-genre="Mystery">Mystery</button>
+            <button class="small-button" type="button" data-genre="Documentary">Documentary</button>
+          </div>
+          <p class="field-hint" id="search-filter-note" hidden></p>
         </section>
 
         <!-- The taste tuner saves direct liked or disliked movie signals to the signed-in profile. -->
-        <section class="taste-tuner-section" aria-labelledby="taste-tuner-title">
+        <section class="taste-tuner-section" id="taste" aria-labelledby="taste-tuner-title">
           <h2 id="taste-tuner-title">Tune your Taste profile</h2>
           <p class="taste-tuner-intro">
             Search for a movie, pick it, then tell us if it hit or missed.
@@ -99,6 +194,7 @@
                 type="search"
                 autocomplete="off"
                 placeholder="Search for a movie..."
+                role="combobox"
                 aria-autocomplete="list"
                 aria-controls="taste-movie-results"
                 aria-expanded="false"
@@ -107,6 +203,7 @@
                 class="movie-results taste-movie-results"
                 id="taste-movie-results"
                 role="listbox"
+                aria-label="Movie matches"
                 hidden
               ></ul>
             </div>
@@ -115,10 +212,10 @@
           <article class="taste-tuner-selection" id="taste-tuner-selection" hidden>
             <div class="taste-tuner-poster" id="taste-tuner-poster"></div>
             <div class="taste-tuner-copy">
-              <h3 id="taste-tuner-movie-title"></h3>
+              <h3 id="taste-tuner-movie-title" tabindex="-1"></h3>
               <p id="taste-tuner-movie-overview"></p>
             </div>
-            <div class="taste-tuner-actions" aria-label="Movie reaction">
+            <div class="taste-tuner-actions" role="group" aria-label="Movie reaction">
               <button
                 class="feedback-action-button taste-feedback-button"
                 id="taste-liked-button"
@@ -136,15 +233,15 @@
         </section>
 
         <!-- The chat panel sends natural-language recommendation requests to the server. -->
-        <section class="chat-panel" aria-labelledby="chat-title">
+        <section class="chat-panel" id="chat" aria-labelledby="chat-title">
           <header class="chat-header">
             <h2 id="chat-title">Chat with us</h2>
             <span class="status-pill" id="status-pill">Ready</span>
           </header>
 
-          <div class="messages" id="messages" aria-live="polite">
+          <div class="messages" id="messages" role="log" aria-label="Conversation" tabindex="0">
             <article class="message message-bot">
-              <div class="avatar">M</div>
+              <div class="avatar" aria-hidden="true">M</div>
               <div class="bubble">
                 <p>What kind of movie would you like tonight?</p>
               </div>
@@ -158,10 +255,15 @@
               name="message"
               rows="2"
               placeholder="I want a smart sci-fi thriller under two hours..."
+              aria-describedby="chat-privacy-note"
               required
             ></textarea>
             <button type="submit">Send</button>
           </form>
+          <p class="field-hint chat-privacy-note" id="chat-privacy-note">
+            Chat messages, your picks, and your saved taste are processed by Google Gemini.
+            <a href="/privacy">Read the privacy policy</a>
+          </p>
         </section>
       </div>
     </main>
@@ -192,11 +294,12 @@
               type="search"
               autocomplete="off"
               placeholder="Start typing..."
+              role="combobox"
               aria-autocomplete="list"
               aria-controls="movie-results"
               aria-expanded="false"
             >
-            <ul class="movie-results" id="movie-results" role="listbox" hidden></ul>
+            <ul class="movie-results" id="movie-results" role="listbox" aria-label="Movie matches" hidden></ul>
           </div>
           <p class="search-status" id="movie-search-status" role="status"></p>
         </div>
@@ -212,7 +315,7 @@
         aria-labelledby="related-results-title"
       >
         <div class="related-results-topline">
-          <h2 id="related-results-title">Movie matches</h2>
+          <h2 id="related-results-title" tabindex="-1">Movie matches</h2>
           <div class="related-results-controls">
             <button
               class="feedback-action-button"
@@ -232,6 +335,7 @@
         </div>
 
         <p class="related-results-status" id="related-results-status" role="status"></p>
+        <div class="related-results-tools" id="related-results-tools"></div>
         <div class="related-results-grid" id="related-results-grid"></div>
       </section>
     </div>
@@ -255,13 +359,14 @@
         </div>
 
         <div class="account-panel" id="account-signed-out">
-          <div class="account-tabs" role="tablist" aria-label="Account action">
+          <div class="account-tabs" id="account-tabs" role="tablist" aria-label="Account action">
             <button
               class="account-tab is-active"
               id="account-login-tab"
               type="button"
               role="tab"
               aria-selected="true"
+              aria-controls="account-auth-panel"
               data-auth-mode="login"
             >Login</button>
             <button
@@ -270,53 +375,147 @@
               type="button"
               role="tab"
               aria-selected="false"
+              aria-controls="account-auth-panel"
+              tabindex="-1"
               data-auth-mode="register"
             >Create Account</button>
           </div>
 
-          <form class="account-form" id="account-form">
-            <label for="account-username">Username</label>
+          <p class="account-status" id="account-status" role="status"></p>
+
+          <div id="account-auth-panel" role="tabpanel" aria-labelledby="account-login-tab">
+            <!-- The invite code sits first because both ways of signing up need it. -->
+            <div class="account-form account-invite" id="account-invite" hidden>
+              <label for="account-invite-code" id="account-invite-label">Invite code</label>
+              <input
+                id="account-invite-code"
+                name="inviteCode"
+                type="text"
+                autocomplete="off"
+                form="account-form"
+              >
+            </div>
+
+            <!-- The Google button keeps Google's own light theme inside a film-strip frame. -->
+            <div class="google-signin" id="google-signin" hidden>
+              <div class="google-frame">
+                <button class="google-button" id="google-button" type="button">
+                  <svg viewBox="10 10 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+                    <path fill="#4285F4" d="M29.6 20.2273C29.6 19.5182 29.5364 18.8364 29.4182 18.1818H20V22.05H25.3818C25.15 23.3 24.4455 24.3591 23.3864 25.0682V27.5773H26.6182C28.5091 25.8364 29.6 23.2727 29.6 20.2273Z"/>
+                    <path fill="#34A853" d="M20 30C22.7 30 24.9636 29.1045 26.6181 27.5773L23.3863 25.0682C22.4909 25.6682 21.3454 26.0227 20 26.0227C17.3954 26.0227 15.1909 24.2636 14.4045 21.9H11.0636V24.4909C12.7091 27.7591 16.0909 30 20 30Z"/>
+                    <path fill="#FBBC04" d="M14.4045 21.9C14.2045 21.3 14.0909 20.6591 14.0909 20C14.0909 19.3409 14.2045 18.7 14.4045 18.1V15.5091H11.0636C10.3864 16.8591 10 18.3864 10 20C10 21.6136 10.3864 23.1409 11.0636 24.4909L14.4045 21.9Z"/>
+                    <path fill="#E94235" d="M20 13.9773C21.4681 13.9773 22.7863 14.4818 23.8227 15.4727L26.6909 12.6045C24.9591 10.9909 22.6954 10 20 10C16.0909 10 12.7091 12.2409 11.0636 15.5091L14.4045 18.1C15.1909 15.7364 17.3954 13.9773 20 13.9773Z"/>
+                  </svg>
+                  <span>Continue with Google</span>
+                </button>
+              </div>
+              <p class="account-divider"><span>or use a username</span></p>
+            </div>
+
+            <form class="account-form" id="account-form">
+              <label for="account-username">Username</label>
+              <input
+                id="account-username"
+                name="username"
+                type="text"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                aria-describedby="account-username-hint"
+                required
+              >
+              <p class="field-hint" data-register-only id="account-username-hint">
+                3 to 32 letters, numbers, underscores, or dashes.
+              </p>
+
+              <label data-register-only for="account-display-name">Display name (optional)</label>
+              <input
+                data-register-only
+                id="account-display-name"
+                name="displayName"
+                type="text"
+                autocomplete="name"
+              >
+
+              <label for="account-password">Password</label>
+              <input
+                id="account-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                aria-describedby="account-password-hint"
+                required
+              >
+              <p class="field-hint" data-register-only id="account-password-hint">
+                8 to 128 characters.
+              </p>
+
+              <button class="account-submit" id="account-submit" type="submit">
+                Login
+              </button>
+            </form>
+
+            <button class="text-button" id="forgot-password-button" type="button">
+              Forgot password?
+            </button>
+
+            <p class="field-hint account-privacy-note">
+              See what we store and how to delete it in the
+              <a href="/privacy">privacy policy</a>.
+            </p>
+          </div>
+
+          <!-- The reset form trades one saved recovery code for a new password. -->
+          <form class="account-form" id="reset-form" hidden>
+            <p class="account-note">
+              Use one of the recovery codes you saved when you made your account. Each code works
+              once. Without a code or a linked Google sign-in, the account can't be recovered,
+              because we don't have an email address for you.
+            </p>
+
+            <label for="reset-username">Username</label>
             <input
-              id="account-username"
+              id="reset-username"
               name="username"
               type="text"
               autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
               required
             >
 
-            <label data-register-only for="account-display-name">Display name</label>
+            <label for="reset-code">Recovery code</label>
             <input
-              data-register-only
-              id="account-display-name"
-              name="displayName"
-              type="text"
-              autocomplete="name"
-            >
-
-            <label for="account-password">Password</label>
-            <input
-              id="account-password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-            >
-
-            <label data-register-only for="account-invite-code">Invite code</label>
-            <input
-              data-register-only
-              id="account-invite-code"
-              name="inviteCode"
+              id="reset-code"
+              name="recoveryCode"
               type="text"
               autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              aria-describedby="reset-code-hint"
+              required
             >
+            <p class="field-hint" id="reset-code-hint">
+              Capital letters, spaces, and dashes don't matter.
+            </p>
 
-            <button class="account-submit" id="account-submit" type="submit">
-              Login
-            </button>
+            <label for="reset-password">New password</label>
+            <input
+              id="reset-password"
+              name="newPassword"
+              type="password"
+              autocomplete="new-password"
+              minlength="8"
+              aria-describedby="reset-password-hint"
+              required
+            >
+            <p class="field-hint" id="reset-password-hint">
+              8 to 128 characters. Every device now logged in will be logged out.
+            </p>
+
+            <button class="account-submit" id="reset-submit" type="submit">Reset password</button>
+            <button class="text-button" id="reset-back-button" type="button">Back to login</button>
           </form>
-
-          <p class="account-status" id="account-status" role="status"></p>
         </div>
 
         <div class="account-panel account-signed-in" id="account-signed-in" hidden>
@@ -336,12 +535,60 @@
           <button class="watchlist-back-button" id="watchlist-back" type="button">
             Back
           </button>
-          <h2 id="watchlist-title">Watch List</h2>
+          <h1 class="watchlist-title" id="watchlist-title" tabindex="-1">Watch List</h1>
         </header>
 
         <section class="watchlist-stage" aria-labelledby="watchlist-title">
-          <p class="library-status" id="watchlist-status" role="status"></p>
-          <div class="watchlist-grid" id="watchlist-grid"></div>
+          <div class="account-tabs watchlist-tabs" role="tablist" aria-label="Watch list views">
+            <button
+              class="account-tab is-active"
+              id="watchlist-tab-queue"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="watchlist-panel"
+              data-watchlist-view="queue"
+            >To Watch</button>
+            <button
+              class="account-tab"
+              id="watchlist-tab-history"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="watchlist-panel"
+              tabindex="-1"
+              data-watchlist-view="history"
+            >History</button>
+          </div>
+
+          <div
+            class="watchlist-panel"
+            id="watchlist-panel"
+            role="tabpanel"
+            aria-labelledby="watchlist-tab-queue"
+          >
+            <div class="watchlist-tools" id="watchlist-tools">
+              <div class="filter-field">
+                <label for="watchlist-filter">Find a title</label>
+                <input id="watchlist-filter" type="search" autocomplete="off">
+              </div>
+              <div class="filter-field">
+                <label for="watchlist-sort">Sort by</label>
+                <select class="film-select" id="watchlist-sort">
+                  <option value="recent">Recently added</option>
+                  <option value="title">Title</option>
+                  <option value="year">Year, newest first</option>
+                </select>
+              </div>
+              <button class="feedback-action-button" id="watchlist-pick-button" type="button">
+                Pick one for me
+              </button>
+            </div>
+
+            <p class="library-status" id="watchlist-status" role="status"></p>
+            <div class="watchlist-pick" id="watchlist-pick" hidden></div>
+            <div class="watchlist-grid" id="watchlist-grid"></div>
+          </div>
         </section>
       </div>
     </main>
@@ -374,6 +621,13 @@
             <h3 id="taste-profile-dislikes-title">Dislikes</h3>
             <ul id="taste-profile-dislikes"></ul>
           </section>
+          <section
+            class="taste-profile-list taste-profile-hidden"
+            aria-labelledby="taste-profile-hidden-title"
+          >
+            <h3 id="taste-profile-hidden-title">Not interested</h3>
+            <ul id="taste-profile-hidden"></ul>
+          </section>
         </div>
       </section>
     </div>
@@ -397,6 +651,7 @@
         </div>
 
         <div class="movie-feedback-body" id="movie-feedback-body"></div>
+        <div class="movie-feedback-rating" id="movie-feedback-rating"></div>
         <div class="movie-feedback-actions">
           <button class="feedback-action-button" id="movie-liked-button" type="button">
             Liked
@@ -404,12 +659,247 @@
           <button class="feedback-action-button" id="movie-disliked-button" type="button">
             Didn't Like
           </button>
+          <button class="feedback-action-button" id="movie-watched-button" type="button">
+            Just Watched
+          </button>
+          <button class="feedback-action-button" id="movie-requeue-button" type="button" hidden>
+            Back to Watch List
+          </button>
         </div>
         <p class="library-status" id="movie-feedback-status" role="status"></p>
       </section>
     </div>
 
+    <!-- The account data dialog covers sign-in methods, data export, and deletion. -->
+    <div class="account-data-modal" id="account-data-modal" hidden>
+      <section
+        class="library-popover account-data-popover"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-data-title"
+      >
+        <div class="library-topline">
+          <h2 id="account-data-title">Account &amp; data</h2>
+          <button
+            class="library-close"
+            id="account-data-close"
+            type="button"
+            aria-label="Close account and data"
+          >x</button>
+        </div>
+
+        <p class="library-status" id="account-data-status" role="status"></p>
+
+        <div class="account-data-body">
+          <section class="account-data-section" aria-labelledby="signin-methods-title">
+            <h3 id="signin-methods-title">Ways to sign in</h3>
+            <div class="account-data-row">
+              <p id="signin-password-text"></p>
+              <button
+                class="small-button"
+                id="password-button"
+                type="button"
+                aria-expanded="false"
+                aria-controls="password-panel"
+              >Change password</button>
+            </div>
+            <form class="danger-confirm account-form" id="password-panel" aria-label="Password" hidden novalidate>
+              <div class="reauth-step" id="password-reauth" hidden>
+                <p>
+                  To set a password, first confirm it's you with Google. You'll come straight back
+                  here.
+                </p>
+                <div class="danger-actions">
+                  <button class="small-button danger-button" id="password-reauth-button" type="button">Confirm with Google</button>
+                </div>
+              </div>
+              <div class="account-form" id="password-fields">
+                <input class="password-username" id="password-username" type="text" autocomplete="username" hidden readonly>
+                <div class="account-form" id="current-password-field">
+                  <label for="current-password">Current password</label>
+                  <input id="current-password" type="password" autocomplete="current-password">
+                </div>
+                <label for="new-password">New password</label>
+                <input
+                  id="new-password"
+                  type="password"
+                  autocomplete="new-password"
+                  aria-describedby="new-password-hint"
+                >
+                <p class="field-hint" id="new-password-hint">8 to 128 characters.</p>
+                <div class="danger-actions">
+                  <button class="small-button danger-button" type="submit">Save password</button>
+                  <button class="small-button" id="password-cancel" type="button">Cancel</button>
+                </div>
+              </div>
+            </form>
+            <div class="account-data-row" id="signin-google-row">
+              <p id="signin-google-text"></p>
+              <button class="small-button" id="google-link-button" type="button">Link Google</button>
+            </div>
+          </section>
+
+          <section class="account-data-section" aria-labelledby="recovery-title">
+            <h3 id="recovery-title">Recovery codes</h3>
+            <div class="account-data-row">
+              <p id="recovery-text"></p>
+              <button
+                class="small-button"
+                id="recovery-button"
+                type="button"
+                aria-expanded="false"
+                aria-controls="recovery-panel"
+              >Make new codes</button>
+            </div>
+            <form class="danger-confirm account-form" id="recovery-panel" aria-labelledby="recovery-title" hidden novalidate>
+              <p id="recovery-warning">
+                You'll get 8 new codes, and any old ones stop working right away.
+              </p>
+              <input class="password-username" id="recovery-username" type="text" autocomplete="username" hidden readonly>
+              <label for="recovery-password">Current password</label>
+              <input
+                id="recovery-password"
+                type="password"
+                autocomplete="current-password"
+                aria-describedby="recovery-warning"
+              >
+              <div class="danger-actions">
+                <button class="small-button danger-button" type="submit">Make new codes</button>
+                <button class="small-button" id="recovery-cancel" type="button">Cancel</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="account-data-section" aria-labelledby="export-title">
+            <h3 id="export-title">Download my data</h3>
+            <div class="account-data-row">
+              <p>Get a JSON file of everything we store about you.</p>
+              <button class="small-button" id="account-export-button" type="button">Download my data</button>
+            </div>
+          </section>
+
+          <section class="account-data-section" aria-labelledby="clear-title">
+            <h3 id="clear-title">Clear taste data</h3>
+            <div class="account-data-row">
+              <p>Start over with an empty taste profile and watch list. Your account stays.</p>
+              <button
+                class="small-button"
+                id="clear-taste-button"
+                type="button"
+                aria-expanded="false"
+                aria-controls="clear-taste-confirm"
+              >Clear taste data</button>
+            </div>
+            <div class="danger-confirm" id="clear-taste-confirm" role="group" aria-labelledby="clear-taste-warning" hidden>
+              <p id="clear-taste-warning">
+                This removes your likes, dislikes, ratings, watch list, history, and Not interested
+                list. It cannot be undone.
+              </p>
+              <div class="danger-actions">
+                <button class="small-button danger-button" id="clear-taste-yes" type="button">Yes, clear it all</button>
+                <button class="small-button" id="clear-taste-no" type="button">Keep my data</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="account-data-section" aria-labelledby="delete-title">
+            <h3 id="delete-title">Delete account</h3>
+            <div class="account-data-row">
+              <p>Remove your account and everything in it.</p>
+              <button
+                class="small-button"
+                id="delete-account-button"
+                type="button"
+                aria-expanded="false"
+                aria-controls="delete-account-form"
+              >Delete account</button>
+            </div>
+            <form class="danger-confirm account-form" id="delete-account-form" aria-labelledby="delete-title" hidden novalidate>
+              <p id="delete-account-warning">
+                This permanently deletes your account, sign-in details, likes, dislikes, ratings,
+                watch list, history, and Not interested list. It also clears the filters and hidden
+                movies saved in this browser. It cannot be undone.
+              </p>
+              <div class="reauth-step" id="delete-reauth" hidden>
+                <p>First confirm it's you with Google. You'll come straight back here to finish.</p>
+                <div class="danger-actions">
+                  <button class="small-button danger-button" id="delete-reauth-button" type="button">Confirm with Google</button>
+                </div>
+              </div>
+              <div class="account-form" id="delete-fields">
+                <label for="delete-username" id="delete-username-label">Type your username to confirm</label>
+                <input
+                  id="delete-username"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-describedby="delete-account-warning"
+                  required
+                >
+                <div class="account-form" id="delete-password-field">
+                  <label for="delete-password">Password</label>
+                  <input id="delete-password" type="password" autocomplete="current-password">
+                </div>
+              </div>
+              <div class="danger-actions">
+                <button class="small-button danger-button" id="delete-account-yes" type="submit">Delete my account forever</button>
+                <button class="small-button" id="delete-account-no" type="button">Keep my account</button>
+              </div>
+            </form>
+          </section>
+
+          <p class="field-hint">
+            Details are in the <a href="/privacy">privacy policy</a>.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- The recovery codes dialog shows a new set once and closes only after confirmation. -->
+    <div class="recovery-codes-modal" id="recovery-codes-modal" hidden>
+      <section
+        class="library-popover recovery-codes-popover"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recovery-codes-title"
+        aria-describedby="recovery-codes-intro"
+      >
+        <div class="library-topline">
+          <h2 id="recovery-codes-title" tabindex="-1">Save your recovery codes</h2>
+        </div>
+        <div class="recovery-codes-body">
+          <p id="recovery-codes-intro"></p>
+          <ol class="recovery-code-list" id="recovery-code-list"></ol>
+          <div class="danger-actions">
+            <button class="small-button" id="recovery-copy" type="button">Copy codes</button>
+            <button class="small-button" id="recovery-download" type="button">Download as text</button>
+          </div>
+          <label class="check-option recovery-confirm">
+            <input id="recovery-saved" type="checkbox">
+            <span>I've saved these codes</span>
+          </label>
+          <p class="recovery-codes-status" id="recovery-codes-status" role="status"></p>
+          <button class="feedback-action-button" id="recovery-done" type="button">Done</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- The site footer is shared by every page and holds legal links and the motion control. -->
+    <footer class="site-footer" id="site-footer">
+      <nav aria-label="Site information">
+        <ul>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/accessibility">Accessibility</a></li>
+        </ul>
+      </nav>
+    </footer>
+
+    <!-- The motion toggle pauses the poster wall; site.js owns its label and saved state. -->
+    <button class="motion-toggle" id="motion-toggle" type="button">Pause background</button>
+
     <!-- The browser app script wires the static markup to API calls and UI state. -->
-    <script src="/app.js?v=poster-wall-revert"></script>
+    <script src="/app.js?v=overhaul-1"></script>
+    <script src="/site.js?v=overhaul-1"></script>
   </body>
 </html>

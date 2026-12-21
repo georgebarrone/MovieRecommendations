@@ -3,8 +3,31 @@ const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { promisify } = require("util");
 const { createClient } = require("@libsql/client");
+const { createAccountRoutes, parseMovieId } = require("./account");
+const { initializeSchema } = require("./database");
+const { CALLBACK_PATH, createGoogleOAuth, isValidRedirectUri } = require("./google-oauth");
+const {
+  HttpError,
+  getCookie,
+  isAllowedOrigin,
+  readJsonBody,
+  sendHttpError,
+  sendJson,
+  sendText,
+  setCookie,
+  setSecurityHeaders
+} = require("./http");
+const { PASSWORD_RULE, createPasswordRoutes } = require("./password-routes");
+const {
+  createRecoveryCodes,
+  hashPassword,
+  hashRecoveryCode,
+  sanitizePassword,
+  verifyPassword
+} = require("./passwords");
+const { createRateLimits } = require("./rate-limit");
+const { createRecommender, sanitizeFilters } = require("./recommender");
 
 // Project paths keep static file serving anchored to the repository root.
 const ROOT = path.resolve(__dirname, "..");
@@ -27,9 +50,12 @@ const TURSO_DATABASE_URL = cleanSecret(process.env.TURSO_DATABASE_URL);
 const TURSO_AUTH_TOKEN = cleanSecret(process.env.TURSO_AUTH_TOKEN);
 const SESSION_SECRET = cleanSecret(process.env.SESSION_SECRET);
 const AUTH_INVITE_CODE = cleanSecret(process.env.AUTH_INVITE_CODE);
-
-// Scrypt is promisified so password hashing can be written with async/await.
-const scryptAsync = promisify(crypto.scrypt);
+const GOOGLE_CLIENT_ID = cleanSecret(process.env.GOOGLE_CLIENT_ID);
+const GOOGLE_CLIENT_SECRET = cleanSecret(process.env.GOOGLE_CLIENT_SECRET);
+const GOOGLE_REDIRECT_URI = cleanSecret(process.env.GOOGLE_REDIRECT_URI);
+const CONTACT_EMAIL = sanitizeContactEmail(process.env.CONTACT_EMAIL);
+const CHAT_DAILY_LIMIT = readCount(process.env.CHAT_DAILY_LIMIT, 500);
+const TRUST_PROXY_HOPS = readCount(process.env.TRUST_PROXY_HOPS, 0);
 
 // Fallback posters keep the landing wall populated when TMDB credentials are unavailable.
 const FALLBACK_POSTER_WALL = [
@@ -105,8 +131,10 @@ const POSTER_WALL_PAGE_SAMPLE_COUNT = 12;
 const POSTER_WALL_LIMIT = 240;
 const SESSION_COOKIE_NAME = "movie_match_session";
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
-const PASSWORD_KEY_LENGTH = 64;
 const TASTE_PROMPT_LIMIT = 12;
+const TASTE_ENGINE_LIMIT = 500;
+const EXCLUDE_IDS_LIMIT = 500;
+const TMDB_REQUEST_TIMEOUT_MS = 10_000;
 const MOVIE_MEDIA_CACHE_DURATION_MS = 1000 * 60 * 60 * 6;
 const YOUTUBE_ESSAY_SEARCH_MAX_RESULTS = 25;
 const YOUTUBE_ESSAY_GOOD_SCORE = 85;
@@ -118,6 +146,13 @@ const FEEDBACK_STATUS_VALUES = new Set([
   "watched",
   "want_to_watch"
 ]);
+
+// Account queries also report whether Google is linked and how many recovery codes are left.
+const USER_COLUMNS = [
+  "users.*, EXISTS (SELECT 1 FROM oauth_identities",
+  "WHERE provider = 'google' AND user_id = users.id) AS google_linked,",
+  "(SELECT COUNT(*) FROM recovery_codes WHERE user_id = users.id) AS recovery_codes_remaining"
+].join(" ");
 
 // Database client state is cached so Turso setup happens once per server process.
 let dbClient = null;
@@ -165,6 +200,13 @@ const GENRE_ALIASES = new Map([
   ["musical", { name: "Music", ids: [10402] }]
 ]);
 
+// Clean page addresses map to the HTML files behind them.
+const PAGE_FILES = new Map([
+  ["/", "/index.html"],
+  ["/privacy", "/privacy.html"],
+  ["/accessibility", "/accessibility.html"]
+]);
+
 // Static MIME types make the tiny file server return useful content headers.
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -191,136 +233,211 @@ const movieSystemPrompt = [
   "Do not claim exact streaming availability unless the user provides it; suggest they check their preferred services."
 ].join(" ");
 
-// The pick recommendation prompt asks Gemini for strict JSON that can be enriched into movie cards.
-const pickRecommendationSystemPrompt = [
-  "You are Movie Match, the same friendly movie recommendation assistant used in chat.",
-  "Use the user's selected movies as taste signals and recommend movies with a similar taste profile.",
-  "Prioritize shared tone, story shape, themes, emotional texture, pacing, visual style, and sense of humor over simple genre matching.",
-  "Prefer thoughtful, watchable recommendations over obscure database-adjacent matches.",
-  "Do not recommend any movie already selected by the user.",
-  "Return JSON only. Use this shape: {\"recommendations\":[{\"title\":\"Movie title\",\"year\":\"YYYY\",\"description\":\"One concise spoiler-free synopsis.\",\"fit\":\"One quick sentence explaining why it fits the selected movies.\"}]}"
-].join(" ");
+// Builds the HTTP server. Tests pass a stub recommender, fake Google endpoints, and a clock; production passes nothing.
+function createServer({
+  recommender = createRecommender({ fetchTmdbJson }),
+  googleEndpoints,
+  now
+} = {}) {
+  const limits = createRateLimits({
+    now,
+    chatDailyLimit: CHAT_DAILY_LIMIT,
+    trustProxyHops: TRUST_PROXY_HOPS
+  });
+  const google = isGoogleConfigured()
+    ? createGoogleOAuth({
+        clientId: GOOGLE_CLIENT_ID,
+        clientSecret: GOOGLE_CLIENT_SECRET,
+        redirectUri: GOOGLE_REDIRECT_URI,
+        signingSecret: SESSION_SECRET,
+        endpoints: googleEndpoints
+      })
+    : null;
+  const passwords = createPasswordRoutes({
+    getDb: getDbClient,
+    requireCurrentUser,
+    ensureAuthReady,
+    getUserById,
+    serializeUser,
+    getSessionId,
+    createSessionHash,
+    setSessionCookie,
+    limits,
+    secret: SESSION_SECRET
+  });
+  const account = createAccountRoutes({
+    getDb: getDbClient,
+    requireCurrentUser,
+    getOptionalCurrentUser,
+    ensureAuthReady,
+    createSession,
+    setSessionCookie,
+    clearSessionCookie,
+    getSessionId,
+    confirmIdentity: passwords.confirmIdentity,
+    limits,
+    isUniqueConstraintError,
+    formatFeedbackRow,
+    google,
+    inviteCode: AUTH_INVITE_CODE
+  });
 
-// The HTTP server routes API requests first and falls back to static files for the browser app.
-const server = http.createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
+  // Wraps a route so each call uses one slot of a named allowance.
+  const limited = (name, route) => (url, req, res) => {
+    limits.useAllowance(name, req);
+    return route(url, req, res);
+  };
 
-    if (req.method === "GET" && url.pathname === "/api/auth/me") {
-      await handleAuthMe(req, res);
-      return;
-    }
+  // Each route is keyed by method and exact path.
+  const routes = new Map([
+    ["GET /api/site-config", (url, req, res) => handleSiteConfig(res)],
+    ["GET /api/auth/me", (url, req, res) => handleAuthMe(req, res)],
+    ["POST /api/auth/register", (url, req, res) => handleAuthRegister(limits, req, res)],
+    ["POST /api/auth/login", (url, req, res) => handleAuthLogin(limits, req, res)],
+    ["POST /api/auth/reset-password", (url, req, res) => passwords.resetPassword(req, res)],
+    ["POST /api/auth/logout", (url, req, res) => handleAuthLogout(req, res)],
+    ["POST /api/auth/google/start", (url, req, res) => account.startGoogle(req, res)],
+    [`GET ${CALLBACK_PATH}`, account.finishGoogle],
+    ["DELETE /api/auth/google", (url, req, res) => account.unlinkGoogle(req, res)],
+    ["GET /api/account/export", (url, req, res) => account.exportData(req, res)],
+    ["DELETE /api/account/taste-data", (url, req, res) => account.clearTasteData(req, res)],
+    ["POST /api/account/password", (url, req, res) => passwords.changePassword(req, res)],
+    [
+      "POST /api/account/recovery-codes",
+      (url, req, res) => passwords.renewRecoveryCodes(req, res)
+    ],
+    ["DELETE /api/account", (url, req, res) => account.deleteAccount(req, res)],
+    ["GET /api/profile", (url, req, res) => handleProfile(req, res)],
+    ["GET /api/movies/feedback", handleGetMovieFeedback],
+    ["POST /api/movies/feedback", (url, req, res) => handleSaveMovieFeedback(req, res)],
+    ["DELETE /api/movies/feedback", handleDeleteMovieFeedback],
+    ["GET /api/movies/hidden", (url, req, res) => account.listHidden(req, res)],
+    ["POST /api/movies/hidden", (url, req, res) => account.saveHidden(req, res)],
+    ["DELETE /api/movies/hidden", account.deleteHidden],
+    ["POST /api/chat", (url, req, res) => handleChat(limits, req, res)],
+    [
+      "POST /api/movies/recommendations",
+      limited("engine", (url, req, res) => handlePickRecommendations(recommender, req, res))
+    ],
+    [
+      "POST /api/movies/more-like",
+      limited("engine", (url, req, res) => handleMoreLike(recommender, req, res))
+    ],
+    [
+      "POST /api/movies/surprise",
+      limited("engine", (url, req, res) => handleSurprise(recommender, req, res))
+    ],
+    [
+      "GET /api/movies/related",
+      limited("engine", (url, req, res) => handleRelatedMovies(recommender, url, req, res))
+    ],
+    ["GET /api/movies/search", limited("lookup", (url, req, res) => handleMovieSearch(url, res))],
+    [
+      "GET /api/movies/providers",
+      limited("lookup", (url, req, res) => handleMovieProviders(url, res))
+    ],
+    ["GET /api/movies/media", (url, req, res) => handleMovieMedia(limits, url, req, res)],
+    ["GET /api/movies/poster-wall", limited("posterWall", (url, req, res) => handlePosterWall(res))]
+  ]);
 
-    if (req.method === "POST" && url.pathname === "/api/auth/register") {
-      await handleAuthRegister(req, res);
-      return;
-    }
+  // API routes are tried first, then static files for the browser app.
+  return http.createServer(async (req, res) => {
+    setSecurityHeaders(res);
 
-    if (req.method === "POST" && url.pathname === "/api/auth/login") {
-      await handleAuthLogin(req, res);
-      return;
-    }
+    try {
+      const url = parseRequestUrl(req);
 
-    if (req.method === "POST" && url.pathname === "/api/auth/logout") {
-      await handleAuthLogout(req, res);
-      return;
-    }
+      if (!isAllowedOrigin(req)) {
+        throw new HttpError(403, "That request did not come from this site.");
+      }
 
-    if (req.method === "GET" && url.pathname === "/api/profile") {
-      await handleProfile(req, res);
-      return;
-    }
+      const route = routes.get(`${req.method} ${url.pathname}`);
 
-    if (req.method === "GET" && url.pathname === "/api/movies/feedback") {
-      await handleGetMovieFeedback(url, req, res);
-      return;
-    }
-
-    if (req.method === "POST" && url.pathname === "/api/movies/feedback") {
-      await handleSaveMovieFeedback(req, res);
-      return;
-    }
-
-    if (req.method === "DELETE" && url.pathname === "/api/movies/feedback") {
-      await handleDeleteMovieFeedback(url, req, res);
-      return;
-    }
-
-    if (req.method === "POST" && url.pathname === "/api/chat") {
-      await handleChat(req, res);
-      return;
-    }
-
-    if (req.method === "POST" && url.pathname === "/api/movies/recommendations") {
-      await handlePickRecommendations(req, res);
-      return;
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/movies/search") {
-      await handleMovieSearch(url, res);
-      return;
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/movies/related") {
-      await handleRelatedMovies(url, res);
-      return;
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/movies/providers") {
-      await handleMovieProviders(url, res);
-      return;
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/movies/media") {
-      await handleMovieMedia(url, res);
-      return;
-    }
-
-    if (req.method === "GET" && url.pathname === "/api/movies/poster-wall") {
-      await handlePosterWall(res);
-      return;
-    }
-
-    if (req.method === "GET") {
-      serveStatic(url.pathname, res);
-      return;
-    }
-
-    sendJson(res, 405, { error: "Method not allowed" });
-  } catch (error) {
-    console.error(error);
-    sendJson(res, 500, { error: "Something went wrong on the server." });
-  }
-});
-
-server.listen(PORT, () => {
-  console.log(`MovieRecommendations is running at http://localhost:${PORT}`);
-  if (!GEMINI_API_KEY) {
-    console.log("Add GEMINI_API_KEY to .env before chatting with Gemini.");
-  }
-
-  if (!TMDB_API_KEY && !TMDB_ACCESS_TOKEN) {
-    console.log("Add TMDB_API_KEY to .env before using movie search.");
-  }
-
-  if (!isDatabaseConfigured()) {
-    console.log("Add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to enable accounts.");
-  } else {
-    ensureDatabaseReady()
-      .then(() => console.log("Turso account database is ready."))
-      .catch((error) => {
-        console.error("Could not initialize Turso account database.");
+      if (route) {
+        await route(url, req, res);
+      } else if (req.method !== "GET") {
+        throw new HttpError(405, "Method not allowed.");
+      } else if (url.pathname.startsWith("/api/")) {
+        throw new HttpError(404, "Not found.");
+      } else {
+        serveStatic(url.pathname, res);
+      }
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
         console.error(error);
-      });
-  }
+      }
 
-  if (isDatabaseConfigured() && !SESSION_SECRET) {
-    console.log("Add SESSION_SECRET before using login sessions.");
+      if (res.headersSent) {
+        res.destroy();
+      } else if (error instanceof HttpError) {
+        sendHttpError(res, error);
+      } else {
+        sendJson(res, 500, { error: "Something went wrong on the server." });
+      }
+    }
+  });
+}
+
+// Starts listening and logs which optional services still need setup.
+function startServer() {
+  createServer().listen(PORT, () => {
+    console.log(`MovieRecommendations is running at http://localhost:${PORT}`);
+
+    if (!GEMINI_API_KEY) {
+      console.log("Add GEMINI_API_KEY to .env before chatting with Gemini.");
+    }
+
+    if (!isTmdbConfigured()) {
+      console.log("Add TMDB_API_KEY to .env before using movie search.");
+    }
+
+    if (!isDatabaseConfigured()) {
+      console.log("Add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to enable accounts.");
+    } else {
+      ensureDatabaseReady()
+        .then(() => console.log("Account database is ready."))
+        .catch((error) => {
+          console.error("Could not initialize the account database.");
+          console.error(error);
+        });
+    }
+
+    if (isDatabaseConfigured() && !SESSION_SECRET) {
+      console.log("Add SESSION_SECRET before using login sessions.");
+    }
+
+    if (
+      (GOOGLE_CLIENT_ID || GOOGLE_CLIENT_SECRET || GOOGLE_REDIRECT_URI) &&
+      !isGoogleConfigured()
+    ) {
+      console.log(
+        `Google sign-in is off. It needs accounts, all three GOOGLE_ values, and a redirect URI ending in ${CALLBACK_PATH}.`
+      );
+    }
+  });
+}
+
+// Parses the request path against a fixed base so a bad Host header cannot break routing.
+function parseRequestUrl(req) {
+  try {
+    return new URL(`http://localhost${req.url.startsWith("/") ? "" : "/"}${req.url}`);
+  } catch (error) {
+    throw new HttpError(400, "That address is not valid.");
   }
-});
+}
+
+// Tells the browser which optional features and contact details this site has.
+function handleSiteConfig(res) {
+  sendJson(res, 200, {
+    contactEmail: CONTACT_EMAIL,
+    googleEnabled: isGoogleConfigured(),
+    inviteRequired: Boolean(AUTH_INVITE_CODE),
+    authConfigured: isAuthConfigured()
+  });
+}
 
 // Handles free-form chat by combining recent messages, selected picks, and saved taste data into one Gemini request.
-async function handleChat(req, res) {
+async function handleChat(limits, req, res) {
   if (!GEMINI_API_KEY) {
     sendJson(res, 500, {
       error: "Missing GEMINI_API_KEY. Add it to a .env file in the project root."
@@ -341,6 +458,7 @@ async function handleChat(req, res) {
     return;
   }
 
+  limits.useChat(req, currentUser);
   const systemPrompt = buildChatSystemPrompt(favoriteMovies, tasteProfile);
 
   const geminiResponse = await fetch(
@@ -375,8 +493,11 @@ async function handleChat(req, res) {
     const detail =
       data.error?.message ||
       `Gemini returned ${geminiResponse.status} ${geminiResponse.statusText}`;
-    sendJson(res, geminiResponse.status, { error: detail });
-    return;
+    console.error("Gemini chat failed:", detail);
+    throw new HttpError(
+      geminiResponse.status === 429 ? 503 : 502,
+      "Chat is unavailable right now. Try again in a few minutes."
+    );
   }
 
   const reply = extractGeminiText(data) || "I could not generate a recommendation. Try again?";
@@ -384,74 +505,125 @@ async function handleChat(req, res) {
   sendJson(res, 200, { reply });
 }
 
-// Handles poster-pick recommendations by asking Gemini first and filling any gaps with TMDB signals.
-async function handlePickRecommendations(req, res) {
+// Recommends movies from the selected picks with the site's own engine.
+async function handlePickRecommendations(recommender, req, res) {
   const body = await readJsonBody(req);
-  const favoriteMovies = sanitizeFavoriteMovieDetails(body.favoriteMovies);
-  const currentUser = await getOptionalCurrentUser(req);
-  const tasteProfile = currentUser
-    ? await getTasteProfile(currentUser.id, TASTE_PROMPT_LIMIT)
-    : createEmptyTasteProfile();
+  const picks = sanitizeFavoriteMovieDetails(body.favoriteMovies);
 
-  if (!favoriteMovies.length) {
-    sendJson(res, 400, { error: "Add at least one movie pick first." });
-    return;
+  if (!picks.length) {
+    throw new HttpError(400, "Add at least one movie pick first.");
   }
 
-  const excludedMovies = createExcludedMovieSet([
-    ...favoriteMovies,
-    ...getTasteExcludedMovies(tasteProfile)
-  ]);
-  let results = [];
-  let source = "tmdb";
-
-  if (GEMINI_API_KEY) {
-    try {
-      const geminiRecommendations =
-        await generateGeminiPickRecommendations(favoriteMovies, tasteProfile);
-      results = await enrichGeminiRecommendations(
-        geminiRecommendations,
-        excludedMovies
-      );
-      source = results.length ? "gemini" : source;
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  if (results.length < 3 && (TMDB_API_KEY || TMDB_ACCESS_TOKEN)) {
-    try {
-      const fallbackResults = await discoverMoviesFromFavoritePicks(
-        favoriteMovies,
-        excludedMovies,
-        3 - results.length
-      );
-      results = mergeRecommendationResults(results, fallbackResults).slice(0, 3);
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  if (!results.length) {
-    const missingService = GEMINI_API_KEY
-      ? "Could not find matching movie cards right now."
-      : "Missing GEMINI_API_KEY. Add it to a .env file, or add TMDB credentials for fallback recommendations.";
-    sendJson(res, 502, { error: missingService });
-    return;
-  }
+  const { results } = await runEngine(req, body, (options) =>
+    recommender.recommendFromPicks({ picks, ...options })
+  );
 
   sendJson(res, 200, {
-    query: favoriteMovies.map(formatFavoriteMovieLabel).join(", "),
+    query: picks.map(formatFavoriteMovieLabel).join(", "),
     matchType: "picks",
     matchName: "your picks",
-    source,
-    results: results.slice(0, 3)
+    source: "engine",
+    results
   });
+}
+
+// Finds movies similar to one seed movie.
+async function handleMoreLike(recommender, req, res) {
+  const body = await readJsonBody(req);
+  const movieId = parseMovieId(body.movieId);
+
+  if (!movieId) {
+    throw new HttpError(400, "Send a valid movie id.");
+  }
+
+  const { results, seed } = await runEngine(req, body, (options) =>
+    recommender.moreLikeThis({ movieId, ...options })
+  );
+
+  sendJson(res, 200, {
+    matchType: "similar",
+    matchName: seed?.title || "this movie",
+    source: "engine",
+    results
+  });
+}
+
+// Picks one movie for tonight.
+async function handleSurprise(recommender, req, res) {
+  const body = await readJsonBody(req);
+  const { results } = await runEngine(req, body, (options) => recommender.surprise(options));
+
+  sendJson(res, 200, {
+    matchType: "surprise",
+    matchName: "tonight",
+    source: "engine",
+    results
+  });
+}
+
+// Runs one engine call with the visitor's filters, saved taste, and exclusions.
+async function runEngine(req, input, callEngine) {
+  if (!isTmdbConfigured()) {
+    throw new HttpError(500, "Missing TMDB_API_KEY. Add it to a .env file in the project root.");
+  }
+
+  const user = await getOptionalCurrentUser(req);
+  const { taste, savedIds } = await getEngineTaste(user);
+  const requestedIds = (Array.isArray(input.excludeIds) ? input.excludeIds : [])
+    .slice(-EXCLUDE_IDS_LIMIT)
+    .map(parseMovieId)
+    .filter(Boolean);
+
+  try {
+    return await callEngine({
+      taste,
+      filters: sanitizeFilters(input.filters),
+      excludeIds: [...new Set([...requestedIds, ...savedIds])]
+    });
+  } catch (error) {
+    if (error.status === 404) {
+      throw new HttpError(404, "That movie could not be found.");
+    }
+
+    console.error(error);
+    throw new HttpError(502, "Movie recommendations are unavailable right now.");
+  }
+}
+
+// Loads recent taste signals, plus every hidden or already judged movie id however old it is.
+async function getEngineTaste(user) {
+  if (!user) {
+    return { taste: null, savedIds: [] };
+  }
+
+  const [profile, saved] = await Promise.all([
+    getTasteProfile(user.id, TASTE_ENGINE_LIMIT),
+    getDbClient().execute({
+      sql: [
+        "SELECT tmdb_id FROM hidden_movies WHERE user_id = ?",
+        "UNION SELECT tmdb_id FROM movie_feedback",
+        "WHERE user_id = ? AND status IN ('liked', 'disliked', 'watched')"
+      ].join(" "),
+      args: [user.id, user.id]
+    })
+  ]);
+  const pickSignals = (movies) =>
+    movies.map(({ tmdbId, title, year, rating }) => ({ tmdbId, title, year, rating }));
+
+  return {
+    taste: {
+      liked: pickSignals(profile.liked),
+      disliked: pickSignals(profile.disliked),
+      watched: pickSignals(profile.watched.filter((movie) => movie.status === "watched")),
+      wantToWatch: pickSignals(profile.wantToWatch)
+    },
+    savedIds: saved.rows.map((row) => parseMovieId(row.tmdb_id)).filter(Boolean)
+  };
 }
 
 // Searches TMDB by title and returns compact movie cards for the picker UI.
 async function handleMovieSearch(url, res) {
-  if (!TMDB_API_KEY && !TMDB_ACCESS_TOKEN) {
+  if (!isTmdbConfigured()) {
     sendJson(res, 500, {
       error:
         "Missing TMDB_API_KEY. Add it to a .env file in the project root."
@@ -517,14 +689,10 @@ async function handleMovieSearch(url, res) {
   sendJson(res, 200, { results });
 }
 
-// Resolves a genre or actor query into three related TMDB movies for the discovery modal.
-async function handleRelatedMovies(url, res) {
-  if (!TMDB_API_KEY && !TMDB_ACCESS_TOKEN) {
-    sendJson(res, 500, {
-      error:
-        "Missing TMDB_API_KEY. Add it to a .env file in the project root."
-    });
-    return;
+// Resolves a genre or actor query and ranks the matching movies with the engine.
+async function handleRelatedMovies(recommender, url, req, res) {
+  if (!isTmdbConfigured()) {
+    throw new HttpError(500, "Missing TMDB_API_KEY. Add it to a .env file in the project root.");
   }
 
   const query = String(url.searchParams.get("query") || "")
@@ -532,58 +700,59 @@ async function handleRelatedMovies(url, res) {
     .slice(0, 120);
 
   if (query.length < 2) {
-    sendJson(res, 400, { error: "Search with at least two characters." });
-    return;
+    throw new HttpError(400, "Search with at least two characters.");
   }
 
-  try {
-    const genreMatch = findGenreMatch(query);
+  const genreMatch = findGenreMatch(query);
+  let actor = null;
 
-    if (genreMatch) {
-      const results = await discoverRelatedMovies({
-        genreIds: genreMatch.ids
-      });
-
-      sendJson(res, 200, {
-        query,
-        matchType: "genre",
-        matchName: genreMatch.name,
-        results
-      });
-      return;
+  if (!genreMatch) {
+    try {
+      actor = await findActor(query);
+    } catch (error) {
+      console.error(error);
+      throw new HttpError(502, "TMDB search is unavailable right now.");
     }
-
-    const actor = await findActor(query);
 
     if (!actor) {
-      sendJson(res, 200, {
-        query,
-        matchType: "none",
-        matchName: query,
-        results: []
-      });
+      sendJson(res, 200, { query, matchType: "none", matchName: query, results: [] });
       return;
     }
-
-    const results = await discoverRelatedMovies({
-      castId: actor.id
-    });
-
-    sendJson(res, 200, {
-      query,
-      matchType: "actor",
-      matchName: actor.name,
-      results
-    });
-  } catch (error) {
-    console.error(error);
-    sendJson(res, 502, { error: "TMDB search is unavailable right now." });
   }
+
+  const readList = (name) =>
+    String(url.searchParams.get(name) || "")
+      .split(",")
+      .map(Number)
+      .filter((value) => value > 0);
+  const input = {
+    filters: {
+      runtimeMax: Number(url.searchParams.get("runtimeMax")) || null,
+      decade: Number(url.searchParams.get("decade")) || null,
+      providers: readList("providers")
+    },
+    excludeIds: readList("excludeIds")
+  };
+  const { results } = await runEngine(req, input, (options) =>
+    recommender.rankDiscovery({
+      genreIds: genreMatch ? genreMatch.ids : [],
+      castId: actor ? actor.id : null,
+      ...options
+    })
+  );
+
+  sendJson(res, 200, {
+    query,
+    matchType: genreMatch ? "genre" : "actor",
+    matchName: genreMatch ? genreMatch.name : actor.name,
+    source: "engine",
+    results
+  });
 }
 
 // Builds the animated poster wall from TMDB discovery results or the local fallback set.
 async function handlePosterWall(res) {
-  if (!TMDB_API_KEY && !TMDB_ACCESS_TOKEN) {
+  if (!isTmdbConfigured()) {
     sendJson(res, 200, { posters: FALLBACK_POSTER_WALL });
     return;
   }
@@ -600,7 +769,7 @@ async function handlePosterWall(res) {
 
 // Looks up US watch-provider names for a TMDB movie so detail cards can show streaming, rental, and purchase options.
 async function handleMovieProviders(url, res) {
-  if (!TMDB_API_KEY && !TMDB_ACCESS_TOKEN) {
+  if (!isTmdbConfigured()) {
     sendJson(res, 500, {
       error: "Missing TMDB_API_KEY. Add it to a .env file in the project root."
     });
@@ -656,7 +825,7 @@ async function handleMovieProviders(url, res) {
 }
 
 // Finds an official TMDB trailer and, when configured, a YouTube video essay for a movie detail view.
-async function handleMovieMedia(url, res) {
+async function handleMovieMedia(limits, url, req, res) {
   const movieId = String(url.searchParams.get("movieId") || "").trim();
   const title = String(url.searchParams.get("title") || "").trim().slice(0, 120);
   const yearMatch = String(url.searchParams.get("year") || "").match(/\d{4}/);
@@ -675,12 +844,15 @@ async function handleMovieMedia(url, res) {
     return;
   }
 
+  // Cached answers are free, so only real lookups count.
+  limits.useAllowance("media", req);
+
   const essaySearchUrl = createYouTubeEssaySearchUrl(title, year);
   const curatedMedia = CURATED_MOVIE_MEDIA.get(movieId);
   const [trailerResult, essayResult] = await Promise.allSettled([
     curatedMedia?.trailer
       ? Promise.resolve(curatedMedia.trailer)
-      : movieId && (TMDB_API_KEY || TMDB_ACCESS_TOKEN)
+      : movieId && isTmdbConfigured()
       ? findTmdbTrailer(movieId)
       : Promise.resolve(null),
     curatedMedia?.essay
@@ -986,8 +1158,8 @@ async function handleAuthMe(req, res) {
   sendJson(res, 200, { authConfigured: true, user: serializeUser(user) });
 }
 
-// Creates a new account, stores a hashed password, and opens a login session for the registered user.
-async function handleAuthRegister(req, res) {
+// Creates a new account, stores a hashed password and recovery codes, and opens a login session.
+async function handleAuthRegister(limits, req, res) {
   if (!(await ensureAuthReady(res))) {
     return;
   }
@@ -1003,10 +1175,11 @@ async function handleAuthRegister(req, res) {
   }
 
   if (!authInput.password) {
-    sendJson(res, 400, { error: "Use a password with at least 8 characters." });
+    sendJson(res, 400, { error: PASSWORD_RULE });
     return;
   }
 
+  limits.useAllowance("register", req);
   const inviteCode = String(body.inviteCode || body.invite_code || "");
 
   if (AUTH_INVITE_CODE && inviteCode !== AUTH_INVITE_CODE) {
@@ -1026,19 +1199,28 @@ async function handleAuthRegister(req, res) {
   }
 
   const passwordHash = await hashPassword(authInput.password);
+  const recoveryCodes = createRecoveryCodes();
 
   try {
-    const result = await db.execute({
-      sql:
-        "INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)",
-      args: [authInput.username, authInput.displayName, passwordHash]
-    });
+    const [result] = await db.batch(
+      [
+        {
+          sql: "INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)",
+          args: [authInput.username, authInput.displayName, passwordHash]
+        },
+        ...recoveryCodes.map((code) => ({
+          sql: "INSERT INTO recovery_codes (user_id, code_hash) SELECT id, ? FROM users WHERE username = ?",
+          args: [hashRecoveryCode(code, SESSION_SECRET), authInput.username]
+        }))
+      ],
+      "write"
+    );
     const userId = Number(result.lastInsertRowid);
     const user = await getUserById(userId);
     const token = await createSession(userId);
 
     setSessionCookie(req, res, token);
-    sendJson(res, 201, { user: serializeUser(user) });
+    sendJson(res, 201, { user: serializeUser(user), recoveryCodes });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       sendJson(res, 409, { error: "That username is already taken." });
@@ -1050,7 +1232,7 @@ async function handleAuthRegister(req, res) {
 }
 
 // Verifies submitted credentials and replaces any old session with a fresh authenticated session.
-async function handleAuthLogin(req, res) {
+async function handleAuthLogin(limits, req, res) {
   if (!(await ensureAuthReady(res))) {
     return;
   }
@@ -1064,19 +1246,25 @@ async function handleAuthLogin(req, res) {
     return;
   }
 
+  const succeed = limits.startLogin(req, username);
+
   const db = getDbClient();
   const result = await db.execute({
-    sql: "SELECT * FROM users WHERE username = ? COLLATE NOCASE LIMIT 1",
+    sql: `SELECT ${USER_COLUMNS} FROM users WHERE username = ? COLLATE NOCASE LIMIT 1`,
     args: [username]
   });
   const row = result.rows[0];
 
-  if (!row || !(await verifyPassword(password, row.password_hash))) {
+  const isCorrect = await verifyPassword(password, row?.password_hash);
+  // No token means the password changed or the account went away during the check.
+  const token = isCorrect ? await createSession(row.id, row.password_hash) : "";
+
+  if (!token) {
     sendJson(res, 401, { error: "Username or password is incorrect." });
     return;
   }
 
-  const token = await createSession(row.id);
+  succeed();
   setSessionCookie(req, res, token);
   sendJson(res, 200, { user: serializeUser(formatUserRow(row)) });
 }
@@ -1090,7 +1278,7 @@ async function handleAuthLogout(req, res) {
       await ensureDatabaseReady();
       await getDbClient().execute({
         sql: "DELETE FROM sessions WHERE id = ?",
-        args: [createSessionHash(token)]
+        args: [getSessionId(req)]
       });
     }
   }
@@ -1114,7 +1302,7 @@ async function handleProfile(req, res) {
   });
 }
 
-// Reads saved movie feedback for the current user, optionally filtered by feedback status.
+// Reads saved movie feedback for the current user, optionally filtered by a comma list of statuses.
 async function handleGetMovieFeedback(url, req, res) {
   const user = await requireCurrentUser(req, res);
 
@@ -1122,15 +1310,18 @@ async function handleGetMovieFeedback(url, req, res) {
     return;
   }
 
-  const status = normalizeFeedbackStatus(url.searchParams.get("status"));
+  const statuses = String(url.searchParams.get("status") || "")
+    .split(",")
+    .map(normalizeFeedbackStatus)
+    .filter(Boolean);
   const limit = clampNumber(Number(url.searchParams.get("limit") || 100), 1, 200);
   const db = getDbClient();
   const args = [user.id];
   let sql = "SELECT * FROM movie_feedback WHERE user_id = ?";
 
-  if (status) {
-    sql += " AND status = ?";
-    args.push(status);
+  if (statuses.length) {
+    sql += ` AND status IN (${statuses.map(() => "?").join(", ")})`;
+    args.push(...statuses);
   }
 
   sql += " ORDER BY updated_at DESC LIMIT ?";
@@ -1165,6 +1356,11 @@ async function handleSaveMovieFeedback(req, res) {
     return;
   }
 
+  if (Number.isNaN(feedback.rating)) {
+    sendJson(res, 400, { error: "Use a whole number from 1 to 5 for the rating." });
+    return;
+  }
+
   const db = getDbClient();
   const existingFeedback = await findExistingFeedback(user.id, feedback);
 
@@ -1172,8 +1368,10 @@ async function handleSaveMovieFeedback(req, res) {
     await db.execute({
       sql: [
         "UPDATE movie_feedback",
-        "SET tmdb_id = ?, title = ?, normalized_title = ?, year = ?,",
-        "poster_url = ?, tmdb_url = ?, status = ?, source = ?, note = ?,",
+        "SET tmdb_id = COALESCE(?, tmdb_id), title = ?, normalized_title = ?, year = ?,",
+        "poster_url = COALESCE(NULLIF(?, ''), poster_url),",
+        "tmdb_url = COALESCE(NULLIF(?, ''), tmdb_url), status = ?, source = ?, note = ?,",
+        "rating = CASE WHEN ? THEN ? ELSE rating END,",
         "updated_at = CURRENT_TIMESTAMP",
         "WHERE id = ? AND user_id = ?"
       ].join(" "),
@@ -1187,6 +1385,8 @@ async function handleSaveMovieFeedback(req, res) {
         feedback.status,
         feedback.source,
         feedback.note,
+        feedback.rating === undefined ? 0 : 1,
+        feedback.rating ?? null,
         existingFeedback.id,
         user.id
       ]
@@ -1200,8 +1400,8 @@ async function handleSaveMovieFeedback(req, res) {
   const result = await db.execute({
     sql: [
       "INSERT INTO movie_feedback",
-      "(user_id, tmdb_id, title, normalized_title, year, poster_url, tmdb_url, status, source, note)",
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "(user_id, tmdb_id, title, normalized_title, year, poster_url, tmdb_url, status, source, note, rating)",
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ].join(" "),
     args: [
       user.id,
@@ -1213,7 +1413,8 @@ async function handleSaveMovieFeedback(req, res) {
       feedback.tmdbUrl,
       feedback.status,
       feedback.source,
-      feedback.note
+      feedback.note,
+      feedback.rating ?? null
     ]
   });
   const savedFeedback = await getFeedbackById(user.id, Number(result.lastInsertRowid));
@@ -1264,231 +1465,6 @@ async function handleDeleteMovieFeedback(url, req, res) {
   });
 }
 
-// Calls Gemini for JSON-only recommendations based on selected movies and optional taste history.
-async function generateGeminiPickRecommendations(
-  favoriteMovies,
-  tasteProfile = createEmptyTasteProfile()
-) {
-  const pickList = favoriteMovies.map(formatFavoriteMovieLabel).join("; ");
-  const tastePrompt = buildTasteProfilePrompt(tasteProfile);
-  const prompt = [
-    `The user selected these favorite movies: ${pickList}.`,
-    tastePrompt ? `Saved taste profile: ${tastePrompt}` : "",
-    "Based on those picks, recommend exactly three movies they should watch next.",
-    "Use the same taste judgment you would use in a normal chat reply.",
-    "Avoid sequels, remakes, and obvious repeats unless one is truly the best fit.",
-    "For each movie, include a concise spoiler-free description and one quick sentence explaining why it fits those picks.",
-    "Return valid JSON only."
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const systemPrompt = [pickRecommendationSystemPrompt, tastePrompt]
-    .filter(Boolean)
-    .join(" ");
-
-  const geminiResponse = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      GEMINI_MODEL
-    )}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_API_KEY
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }]
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: prompt }]
-          }
-        ],
-        generationConfig: createPickRecommendationGenerationConfig({
-          temperature: 0.72,
-          maxOutputTokens: 1000
-        })
-      })
-    }
-  );
-
-  const data = await geminiResponse.json().catch(() => ({}));
-
-  if (!geminiResponse.ok) {
-    const detail =
-      data.error?.message ||
-      `Gemini returned ${geminiResponse.status} ${geminiResponse.statusText}`;
-    throw new Error(detail);
-  }
-
-  const parsed = parseGeminiJson(extractGeminiText(data));
-  const rawRecommendations = Array.isArray(parsed)
-    ? parsed
-    : parsed.recommendations || parsed.movies || parsed.results || [];
-
-  return normalizeGeminiRecommendations(rawRecommendations, favoriteMovies);
-}
-
-// Matches Gemini's text recommendations back to TMDB movies so the UI can display posters and links.
-async function enrichGeminiRecommendations(recommendations, excludedMovies) {
-  const results = [];
-  const seen = new Set();
-
-  for (const recommendation of recommendations) {
-    const normalizedTitle = normalizeSearchTerm(recommendation.title);
-
-    if (!normalizedTitle || excludedMovies.titles.has(normalizedTitle)) {
-      continue;
-    }
-
-    let matchedMovie = null;
-
-    if (TMDB_API_KEY || TMDB_ACCESS_TOKEN) {
-      try {
-        matchedMovie = await findTmdbMovieForRecommendation(
-          recommendation,
-          excludedMovies,
-          seen
-        );
-      } catch (error) {
-        console.error(error);
-      }
-    }
-
-    if (matchedMovie) {
-      seen.add(String(matchedMovie.id));
-      results.push({
-        ...matchedMovie,
-        description: recommendation.description || matchedMovie.overview,
-        fitReason: recommendation.fit,
-        source: "gemini"
-      });
-      continue;
-    }
-
-    const syntheticId = `gemini-${normalizedTitle.replace(/\s+/g, "-")}`;
-
-    if (seen.has(syntheticId)) {
-      continue;
-    }
-
-    seen.add(syntheticId);
-    results.push({
-      id: syntheticId,
-      title: recommendation.title,
-      year: recommendation.year,
-      overview: "",
-      description: recommendation.description,
-      posterUrl: "",
-      tmdbUrl: "",
-      voteAverage: 0,
-      fitReason: recommendation.fit,
-      source: "gemini"
-    });
-  }
-
-  return results.slice(0, 3);
-}
-
-// Finds the best TMDB search result for one Gemini recommendation while honoring excluded titles.
-async function findTmdbMovieForRecommendation(
-  recommendation,
-  excludedMovies,
-  seenMovies
-) {
-  const tmdbUrl = new URL("https://api.themoviedb.org/3/search/movie");
-  tmdbUrl.searchParams.set("query", recommendation.title);
-  tmdbUrl.searchParams.set("include_adult", "false");
-  tmdbUrl.searchParams.set("language", "en-US");
-  tmdbUrl.searchParams.set("page", "1");
-
-  if (recommendation.year) {
-    tmdbUrl.searchParams.set("year", recommendation.year);
-  }
-
-  const data = await fetchTmdbJson(tmdbUrl);
-  const movies = Array.isArray(data.results) ? data.results : [];
-  const normalizedTitle = normalizeSearchTerm(recommendation.title);
-
-  const bestMatch =
-    movies.find((movie) => {
-      const movieTitle = normalizeSearchTerm(movie.title || movie.original_title);
-      return (
-        movieTitle === normalizedTitle &&
-        isUsableRecommendationMovie(movie) &&
-        !excludedMovies.ids.has(Number(movie.id)) &&
-        !seenMovies.has(String(movie.id))
-      );
-    }) ||
-    movies.find(
-      (movie) =>
-        isUsableRecommendationMovie(movie) &&
-        !excludedMovies.ids.has(Number(movie.id)) &&
-        !seenMovies.has(String(movie.id))
-    );
-
-  return bestMatch ? formatRelatedMovie(bestMatch) : null;
-}
-
-// Builds fallback recommendations from TMDB similar and recommendation endpoints for each selected pick.
-async function discoverMoviesFromFavoritePicks(
-  favoriteMovies,
-  excludedMovies,
-  limit = 3
-) {
-  const pickIds = favoriteMovies
-    .map((movie) => Number(movie.id))
-    .filter((id) => Number.isFinite(id) && id > 0);
-
-  if (!pickIds.length || limit <= 0) {
-    return [];
-  }
-
-  const candidateMap = new Map();
-
-  for (const [pickIndex, pickId] of pickIds.entries()) {
-    const recommendationPages = await Promise.allSettled([
-      fetchTmdbJson(createMovieSuggestionsUrl(pickId, "recommendations")),
-      fetchTmdbJson(createMovieSuggestionsUrl(pickId, "similar"))
-    ]);
-
-    recommendationPages.forEach((settled, sourceIndex) => {
-      if (settled.status !== "fulfilled") {
-        return;
-      }
-
-      const sourceWeight = sourceIndex === 0 ? 26 : 16;
-      const movies = Array.isArray(settled.value.results)
-        ? settled.value.results
-        : [];
-
-      movies.forEach((movie, index) => {
-        addSuggestionCandidate(candidateMap, movie, {
-          excludedMovies,
-          pickIndex,
-          sourceWeight,
-          rank: index
-        });
-      });
-    });
-  }
-
-  return [...candidateMap.values()]
-    .sort((first, second) => second.score - first.score)
-    .slice(0, limit)
-    .map((candidate) => {
-      const reason = buildFallbackFitReason(candidate.pickIndexes.size);
-      return {
-        ...formatRelatedMovie(candidate.movie),
-        description: candidate.movie.overview || "",
-        fitReason: reason,
-        source: "tmdb"
-      };
-    });
-}
-
 // Samples popular TMDB pages to gather enough poster art for the moving background.
 async function discoverPosterWallMovies() {
   const firstPage = await fetchTmdbJson(createDiscoverUrl({ page: 1 }));
@@ -1508,44 +1484,6 @@ async function discoverPosterWallMovies() {
     .sort(() => Math.random() - 0.5)
     .slice(0, POSTER_WALL_LIMIT)
     .map(formatPosterMovie);
-}
-
-// Discovers related movies by genre ids or cast id and keeps only usable English-language results.
-async function discoverRelatedMovies({ genreIds = [], castId = "" }) {
-  const firstPage = await fetchTmdbJson(
-    createDiscoverUrl({
-      page: 1,
-      genreIds,
-      castId,
-      voteCount: 40,
-      voteAverage: 5
-    })
-  );
-  const pageCount = Math.min(Number(firstPage.total_pages || 1), 25);
-  const pages = getRandomPages(pageCount, 5, [1]);
-  const pageResults = [firstPage];
-
-  for (const page of pages) {
-    pageResults.push(
-      await fetchTmdbJson(
-        createDiscoverUrl({
-          page,
-          genreIds,
-          castId,
-          voteCount: 40,
-          voteAverage: 5
-        })
-      )
-    );
-  }
-
-  return uniqueMovies(
-    pageResults.flatMap((page) => (Array.isArray(page.results) ? page.results : []))
-  )
-    .filter(isUsableEnglishMovie)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 3)
-    .map(formatRelatedMovie);
 }
 
 // Finds the first matching TMDB person record for an actor search query.
@@ -1570,14 +1508,8 @@ async function findActor(query) {
   );
 }
 
-// Creates a TMDB discover URL with shared defaults for language, region, posters, and sorting.
-function createDiscoverUrl({
-  page = 1,
-  genreIds = [],
-  castId = "",
-  voteCount = 200,
-  voteAverage = 5.5
-} = {}) {
+// Creates a TMDB discover URL for poster wall pages with shared defaults for language, region, and sorting.
+function createDiscoverUrl({ page }) {
   const tmdbUrl = new URL("https://api.themoviedb.org/3/discover/movie");
   tmdbUrl.searchParams.set("include_adult", "false");
   tmdbUrl.searchParams.set("include_video", "false");
@@ -1585,8 +1517,8 @@ function createDiscoverUrl({
   tmdbUrl.searchParams.set("with_original_language", "en");
   tmdbUrl.searchParams.set("page", String(page));
   tmdbUrl.searchParams.set("sort_by", "popularity.desc");
-  tmdbUrl.searchParams.set("vote_count.gte", String(voteCount));
-  tmdbUrl.searchParams.set("vote_average.gte", String(voteAverage));
+  tmdbUrl.searchParams.set("vote_count.gte", "200");
+  tmdbUrl.searchParams.set("vote_average.gte", "5.5");
   tmdbUrl.searchParams.set("certification_country", "US");
   tmdbUrl.searchParams.set("certification.gte", "G");
   tmdbUrl.searchParams.set("certification.lte", "R");
@@ -1594,23 +1526,16 @@ function createDiscoverUrl({
     "primary_release_date.lte",
     new Date().toISOString().slice(0, 10)
   );
-
-  if (genreIds.length) {
-    tmdbUrl.searchParams.set("with_genres", genreIds.join(","));
-  } else if (!castId) {
-    tmdbUrl.searchParams.set("with_genres", "18|53|9648|80|878|10749|35|28|12");
-  }
-
-  if (castId) {
-    tmdbUrl.searchParams.set("with_cast", String(castId));
-  }
-
+  tmdbUrl.searchParams.set("with_genres", "18|53|9648|80|878|10749|35|28|12");
   return tmdbUrl;
 }
 
-// Fetches TMDB JSON with the configured auth strategy and normalizes API errors into exceptions.
+// Fetches TMDB JSON with the configured auth strategy and turns API errors into exceptions with a status.
 async function fetchTmdbJson(tmdbUrl) {
-  const tmdbResponse = await fetch(tmdbUrl, getTmdbRequestOptions(tmdbUrl));
+  const tmdbResponse = await fetch(tmdbUrl, {
+    ...getTmdbRequestOptions(tmdbUrl),
+    signal: AbortSignal.timeout(TMDB_REQUEST_TIMEOUT_MS)
+  });
   const data = await tmdbResponse.json().catch(() => ({}));
 
   if (!tmdbResponse.ok) {
@@ -1618,15 +1543,32 @@ async function fetchTmdbJson(tmdbUrl) {
       data.status_message ||
       data.error?.message ||
       `TMDB returned ${tmdbResponse.status} ${tmdbResponse.statusText}`;
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { status: tmdbResponse.status });
   }
 
   return data;
 }
 
-// Checks whether both Turso connection values are present.
+// Checks for a database URL and its token; local file databases need no token.
 function isDatabaseConfigured() {
-  return Boolean(TURSO_DATABASE_URL && TURSO_AUTH_TOKEN);
+  return Boolean(
+    TURSO_DATABASE_URL && (TURSO_AUTH_TOKEN || TURSO_DATABASE_URL.startsWith("file:"))
+  );
+}
+
+// Checks whether TMDB credentials are present.
+function isTmdbConfigured() {
+  return Boolean(TMDB_API_KEY || TMDB_ACCESS_TOKEN);
+}
+
+// Checks whether Google sign-in has everything it needs, including account storage.
+function isGoogleConfigured() {
+  return Boolean(
+    isAuthConfigured() &&
+      GOOGLE_CLIENT_ID &&
+      GOOGLE_CLIENT_SECRET &&
+      isValidRedirectUri(GOOGLE_REDIRECT_URI)
+  );
 }
 
 // Checks whether database sessions also have the secret needed for secure token hashing.
@@ -1663,76 +1605,30 @@ function getDbClient() {
   if (!dbClient) {
     dbClient = createClient({
       url: TURSO_DATABASE_URL,
-      authToken: TURSO_AUTH_TOKEN
+      authToken: TURSO_AUTH_TOKEN || undefined
     });
   }
 
   return dbClient;
 }
 
+// Closes the database so tests can remove their temporary files.
+function closeDatabase() {
+  dbClient?.close();
+  dbClient = null;
+  databaseReadyPromise = null;
+}
+
 // Shares the one-time database initialization promise across concurrent requests.
 function ensureDatabaseReady() {
   if (!databaseReadyPromise) {
-    databaseReadyPromise = initializeDatabase().catch((error) => {
+    databaseReadyPromise = initializeSchema(getDbClient()).catch((error) => {
       databaseReadyPromise = null;
       throw error;
     });
   }
 
   return databaseReadyPromise;
-}
-
-// Creates the user, session, and movie feedback tables if they do not already exist.
-async function initializeDatabase() {
-  const db = getDbClient();
-
-  await db.batch(
-    [
-      "PRAGMA foreign_keys = ON",
-      [
-        "CREATE TABLE IF NOT EXISTS users (",
-        "id INTEGER PRIMARY KEY AUTOINCREMENT,",
-        "username TEXT NOT NULL UNIQUE COLLATE NOCASE,",
-        "display_name TEXT NOT NULL,",
-        "password_hash TEXT NOT NULL,",
-        "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP",
-        ")"
-      ].join(" "),
-      [
-        "CREATE TABLE IF NOT EXISTS sessions (",
-        "id TEXT PRIMARY KEY,",
-        "user_id INTEGER NOT NULL,",
-        "expires_at TEXT NOT NULL,",
-        "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,",
-        "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
-        ")"
-      ].join(" "),
-      [
-        "CREATE TABLE IF NOT EXISTS movie_feedback (",
-        "id INTEGER PRIMARY KEY AUTOINCREMENT,",
-        "user_id INTEGER NOT NULL,",
-        "tmdb_id TEXT,",
-        "title TEXT NOT NULL,",
-        "normalized_title TEXT NOT NULL,",
-        "year TEXT,",
-        "poster_url TEXT,",
-        "tmdb_url TEXT,",
-        "status TEXT NOT NULL CHECK (status IN ('liked', 'disliked', 'watched', 'want_to_watch')),",
-        "source TEXT NOT NULL DEFAULT 'manual',",
-        "note TEXT,",
-        "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,",
-        "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,",
-        "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
-        ")"
-      ].join(" "),
-      "CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id)",
-      "CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at)",
-      "CREATE INDEX IF NOT EXISTS movie_feedback_user_status_idx ON movie_feedback(user_id, status)",
-      "CREATE INDEX IF NOT EXISTS movie_feedback_user_tmdb_idx ON movie_feedback(user_id, tmdb_id)",
-      "CREATE INDEX IF NOT EXISTS movie_feedback_user_title_idx ON movie_feedback(user_id, normalized_title, year)"
-    ],
-    "write"
-  );
 }
 
 // Requires a valid session user and writes the correct auth error response when missing.
@@ -1767,7 +1663,7 @@ async function getOptionalCurrentUser(req) {
 
   const result = await getDbClient().execute({
     sql: [
-      "SELECT users.* FROM sessions",
+      `SELECT ${USER_COLUMNS} FROM sessions`,
       "JOIN users ON users.id = sessions.user_id",
       "WHERE sessions.id = ? AND sessions.expires_at > CURRENT_TIMESTAMP",
       "LIMIT 1"
@@ -1781,7 +1677,7 @@ async function getOptionalCurrentUser(req) {
 // Looks up one user by primary key and formats it for server-side use.
 async function getUserById(userId) {
   const result = await getDbClient().execute({
-    sql: "SELECT * FROM users WHERE id = ? LIMIT 1",
+    sql: `SELECT ${USER_COLUMNS} FROM users WHERE id = ? LIMIT 1`,
     args: [userId]
   });
 
@@ -1794,7 +1690,10 @@ function formatUserRow(row) {
     id: Number(row.id),
     username: String(row.username || ""),
     displayName: String(row.display_name || row.displayName || row.username || ""),
-    createdAt: String(row.created_at || row.createdAt || "")
+    createdAt: String(row.created_at || row.createdAt || ""),
+    hasPassword: Boolean(row.password_hash),
+    googleLinked: Boolean(row.google_linked),
+    recoveryCodesRemaining: Number(row.recovery_codes_remaining || 0)
   };
 }
 
@@ -1808,7 +1707,10 @@ function serializeUser(user) {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
-    createdAt: user.createdAt
+    createdAt: user.createdAt,
+    hasPassword: user.hasPassword,
+    googleLinked: user.googleLinked,
+    recoveryCodesRemaining: user.recoveryCodesRemaining
   };
 }
 
@@ -1820,54 +1722,40 @@ function sanitizeAuthInput(body) {
   const displayName = String(body.displayName || body.display_name || username)
     .trim()
     .slice(0, 40);
-  const password = String(body.password || "");
   const validUsername = /^[a-z0-9_-]{3,32}$/.test(username) ? username : "";
-  const validPassword =
-    password.length >= 8 && password.length <= 128 ? password : "";
 
   return {
     username: validUsername,
     displayName: displayName || validUsername,
-    password: validPassword
+    password: sanitizePassword(body.password)
   };
 }
 
-// Hashes a password with scrypt, a per-password salt, and the configured key length.
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const key = await scryptAsync(password, salt, PASSWORD_KEY_LENGTH);
-  return `scrypt$${salt}$${key.toString("hex")}`;
-}
-
-// Verifies a password by recomputing its scrypt hash and comparing in constant time.
-async function verifyPassword(password, passwordHash) {
-  const [scheme, salt, storedHash] = String(passwordHash || "").split("$");
-
-  if (scheme !== "scrypt" || !salt || !storedHash) {
-    return false;
-  }
-
-  const storedBuffer = Buffer.from(storedHash, "hex");
-  const key = await scryptAsync(password, salt, storedBuffer.length);
-
-  if (key.length !== storedBuffer.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(key, storedBuffer);
-}
-
-// Creates and stores a session token while returning only the raw token for the cookie.
-async function createSession(userId) {
+// Creates a session while the account, and the checked password if given, still exist. Returns the raw token or "".
+async function createSession(userId, passwordHash = null) {
   const token = crypto.randomBytes(32).toString("base64url");
 
-  await getDbClient().execute({
-    sql:
-      "INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, datetime('now', '+30 days'))",
-    args: [createSessionHash(token), userId]
-  });
+  const [, inserted] = await getDbClient().batch(
+    [
+      "DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP",
+      {
+        sql: [
+          "INSERT INTO sessions (id, user_id, expires_at)",
+          "SELECT ?, id, datetime('now', '+30 days') FROM users",
+          "WHERE id = ? AND password_hash = COALESCE(?, password_hash)"
+        ].join(" "),
+        args: [createSessionHash(token), userId, passwordHash]
+      }
+    ],
+    "write"
+  );
 
-  return token;
+  return Number(inserted.rowsAffected) ? token : "";
+}
+
+// Returns the stored id of the session this request's cookie belongs to.
+function getSessionId(req) {
+  return createSessionHash(getCookie(req, SESSION_COOKIE_NAME));
 }
 
 // Hashes session tokens with the app secret before they touch persistent storage.
@@ -1878,72 +1766,16 @@ function createSessionHash(token) {
     .digest("hex");
 }
 
-// Extracts and decodes a named cookie value from the request header.
-function getCookie(req, name) {
-  const cookies = String(req.headers.cookie || "")
-    .split(";")
-    .map((cookie) => cookie.trim())
-    .filter(Boolean);
-
-  for (const cookie of cookies) {
-    const separatorIndex = cookie.indexOf("=");
-
-    if (separatorIndex === -1) {
-      continue;
-    }
-
-    const cookieName = cookie.slice(0, separatorIndex);
-
-    if (cookieName === name) {
-      return decodeURIComponent(cookie.slice(separatorIndex + 1));
-    }
-  }
-
-  return "";
-}
-
-// Writes the session cookie with HttpOnly, SameSite, and optional Secure protections.
+// Writes the 30-day session cookie.
 function setSessionCookie(req, res, token) {
-  const maxAgeSeconds = Math.floor(SESSION_DURATION_MS / 1000);
-  const cookieParts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Lax",
-    `Max-Age=${maxAgeSeconds}`
-  ];
-
-  if (isSecureRequest(req)) {
-    cookieParts.push("Secure");
-  }
-
-  res.setHeader("Set-Cookie", cookieParts.join("; "));
+  setCookie(req, res, SESSION_COOKIE_NAME, token, {
+    maxAgeSeconds: Math.floor(SESSION_DURATION_MS / 1000)
+  });
 }
 
-// Expires the session cookie in the browser after logout or invalid-session cleanup.
+// Expires the session cookie in the browser after logout or account deletion.
 function clearSessionCookie(req, res) {
-  const cookieParts = [
-    `${SESSION_COOKIE_NAME}=`,
-    "Path=/",
-    "HttpOnly",
-    "SameSite=Lax",
-    "Max-Age=0"
-  ];
-
-  if (isSecureRequest(req)) {
-    cookieParts.push("Secure");
-  }
-
-  res.setHeader("Set-Cookie", cookieParts.join("; "));
-}
-
-// Detects HTTPS directly or through common proxy headers before setting Secure cookies.
-function isSecureRequest(req) {
-  return (
-    req.headers["x-forwarded-proto"] === "https" ||
-    req.headers["x-forwarded-ssl"] === "on" ||
-    Boolean(req.socket.encrypted)
-  );
+  setCookie(req, res, SESSION_COOKIE_NAME, "", { maxAgeSeconds: 0 });
 }
 
 // Loads recent feedback and groups it into liked, disliked, watched, and watchlist buckets.
@@ -1991,6 +1823,7 @@ function formatFeedbackRow(row) {
     status: String(row.status || ""),
     source: String(row.source || ""),
     note: String(row.note || ""),
+    rating: row.rating ? Number(row.rating) : null,
     createdAt: String(row.created_at || row.createdAt || ""),
     updatedAt: String(row.updated_at || row.updatedAt || "")
   };
@@ -2019,8 +1852,18 @@ function sanitizeMovieFeedback(body) {
     tmdbUrl: sanitizeOptionalUrl(body.tmdbUrl || body.tmdb_url || ""),
     status,
     source: source || "manual",
-    note: String(body.note || "").trim().slice(0, 280)
+    note: String(body.note || "").trim().slice(0, 280),
+    rating: sanitizeRating(body.rating)
   };
+}
+
+// Keeps undefined (leave the rating alone) and null (clear it) apart, and returns NaN for invalid ratings.
+function sanitizeRating(value) {
+  if (value === undefined || value === null) {
+    return value;
+  }
+
+  return Number.isInteger(value) && value >= 1 && value <= 5 ? value : NaN;
 }
 
 // Normalizes UI feedback labels into the finite set stored in the database.
@@ -2161,17 +2004,6 @@ function formatFeedbackMovieLabel(movie) {
   return movie.year ? `${movie.title} (${movie.year})` : movie.title;
 }
 
-// Converts watched and disliked feedback into exclusion candidates for recommendations.
-function getTasteExcludedMovies(tasteProfile) {
-  return (tasteProfile?.feedback || [])
-    .filter((movie) => ["liked", "disliked", "watched"].includes(movie.status))
-    .map((movie) => ({
-      id: movie.tmdbId || "",
-      title: movie.title,
-      year: movie.year
-    }));
-}
-
 // Detects uniqueness errors from Turso without depending on one exact driver message.
 function isUniqueConstraintError(error) {
   return /constraint|unique/i.test(String(error?.message || error));
@@ -2266,20 +2098,6 @@ function formatPosterMovie(movie) {
   };
 }
 
-// Converts a TMDB movie into the recommendation-card shape expected by the browser.
-function formatRelatedMovie(movie) {
-  return {
-    id: movie.id,
-    title: movie.title || movie.original_title || "Untitled",
-    year: movie.release_date ? movie.release_date.slice(0, 4) : "",
-    overview: movie.overview || "",
-    posterUrl: `${TMDB_IMAGE_BASE}${movie.poster_path}`,
-    tmdbUrl: `https://www.themoviedb.org/movie/${movie.id}`,
-    tmdbWatchUrl: `https://www.themoviedb.org/movie/${movie.id}/watch`,
-    voteAverage: Number(movie.vote_average || 0)
-  };
-}
-
 // Extracts the first Gemini candidate text into a plain string.
 function extractGeminiText(data) {
   return (
@@ -2288,223 +2106,6 @@ function extractGeminiText(data) {
       .join("")
       .trim() || ""
   );
-}
-
-// Parses Gemini JSON even when the model wraps it in markdown fences or surrounding text.
-function parseGeminiJson(text) {
-  const trimmed = String(text || "")
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-
-  if (!trimmed) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(trimmed);
-  } catch (error) {
-    const match = trimmed.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-
-    if (!match) {
-      return {};
-    }
-
-    try {
-      return JSON.parse(match[0]);
-    } catch (nestedError) {
-      return {};
-    }
-  }
-}
-
-// Sanitizes Gemini recommendation objects and removes duplicates or already-selected titles.
-function normalizeGeminiRecommendations(recommendations, favoriteMovies) {
-  const excludedMovies = createExcludedMovieSet(favoriteMovies);
-  const seenTitles = new Set();
-
-  return (Array.isArray(recommendations) ? recommendations : [])
-    .map((movie) => {
-      const title = String(
-        movie?.title || movie?.name || movie?.movie || movie?.movieTitle || ""
-      )
-        .trim()
-        .slice(0, 120);
-      const yearMatch = String(
-        movie?.year || movie?.releaseYear || movie?.release_date || ""
-      ).match(/\d{4}/);
-      const year = yearMatch ? yearMatch[0] : "";
-      const description = cleanRecommendationCopy(
-        movie?.description || movie?.synopsis || movie?.overview || movie?.summary || ""
-      ).slice(0, 360);
-      const fit = cleanRecommendationCopy(
-        movie?.fit || movie?.reason || movie?.why || movie?.whyItFits || ""
-      ).slice(0, 260);
-
-      return { title, year, description, fit };
-    })
-    .map((movie) => ({
-      ...movie,
-      description: movie.description || movie.fit,
-      fit: movie.fit || movie.description
-    }))
-    .filter((movie) => {
-      const normalizedTitle = normalizeSearchTerm(movie.title);
-
-      if (
-        !normalizedTitle ||
-        seenTitles.has(normalizedTitle) ||
-        excludedMovies.titles.has(normalizedTitle)
-      ) {
-        return false;
-      }
-
-      seenTitles.add(normalizedTitle);
-      return true;
-    })
-    .slice(0, 3);
-}
-
-// Collapses whitespace and strips wrapper quotes from model-generated recommendation copy.
-function cleanRecommendationCopy(value) {
-  return String(value || "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/^["']|["']$/g, "");
-}
-
-// Creates Gemini generation settings and disables thinking for the configured Flash model when supported.
-function createPickRecommendationGenerationConfig({
-  temperature,
-  maxOutputTokens
-}) {
-  const config = {
-    temperature,
-    maxOutputTokens
-  };
-
-  if (/gemini-2\.5-flash/i.test(GEMINI_MODEL)) {
-    config.thinkingConfig = {
-      thinkingBudget: 0
-    };
-  }
-
-  return config;
-}
-
-// Builds the TMDB similar or recommendations URL for a selected movie id.
-function createMovieSuggestionsUrl(movieId, suggestionType) {
-  const safeSuggestionType =
-    suggestionType === "similar" ? "similar" : "recommendations";
-  const tmdbUrl = new URL(
-    `https://api.themoviedb.org/3/movie/${encodeURIComponent(
-      movieId
-    )}/${safeSuggestionType}`
-  );
-  tmdbUrl.searchParams.set("language", "en-US");
-  tmdbUrl.searchParams.set("page", "1");
-  return tmdbUrl;
-}
-
-// Scores and deduplicates one TMDB fallback candidate against the user's selected picks.
-function addSuggestionCandidate(
-  candidateMap,
-  movie,
-  { excludedMovies, pickIndex, sourceWeight, rank }
-) {
-  if (
-    !isUsableRecommendationMovie(movie) ||
-    excludedMovies.ids.has(Number(movie.id))
-  ) {
-    return;
-  }
-
-  const normalizedTitle = normalizeSearchTerm(movie.title || movie.original_title);
-
-  if (!normalizedTitle || excludedMovies.titles.has(normalizedTitle)) {
-    return;
-  }
-
-  const key = String(movie.id);
-  const voteAverage = Number(movie.vote_average || 0);
-  const voteCount = Number(movie.vote_count || 0);
-  const popularity = Number(movie.popularity || 0);
-  const score =
-    sourceWeight +
-    Math.max(0, 12 - rank) +
-    Math.min(voteAverage, 8) +
-    Math.min(voteCount / 350, 8) +
-    Math.min(popularity / 18, 5);
-
-  if (!candidateMap.has(key)) {
-    candidateMap.set(key, {
-      movie,
-      score,
-      pickIndexes: new Set([pickIndex])
-    });
-    return;
-  }
-
-  const candidate = candidateMap.get(key);
-  candidate.score += score + 12;
-  candidate.pickIndexes.add(pickIndex);
-}
-
-// Checks whether a TMDB movie can become a visible fallback recommendation card.
-function isUsableRecommendationMovie(movie) {
-  return Boolean(
-    movie?.id &&
-      movie.poster_path &&
-      !movie.adult &&
-      (movie.title || movie.original_title)
-  );
-}
-
-// Explains why a TMDB fallback was chosen when Gemini detail is unavailable.
-function buildFallbackFitReason(pickCount) {
-  if (pickCount > 1) {
-    return "It overlaps with more than one of your picks, so it is the fallback match with the strongest shared signal.";
-  }
-
-  return "It shares recommendation signals with one of your picks, with ratings and popularity used as guardrails.";
-}
-
-// Merges Gemini-enriched results with TMDB fallbacks without duplicating cards.
-function mergeRecommendationResults(primaryResults, fallbackResults) {
-  const seen = new Set();
-  const merged = [];
-
-  [...primaryResults, ...fallbackResults].forEach((movie) => {
-    const key = movie.id
-      ? `id:${movie.id}`
-      : `title:${normalizeSearchTerm(movie.title)}:${movie.year || ""}`;
-
-    if (seen.has(key)) {
-      return;
-    }
-
-    seen.add(key);
-    merged.push(movie);
-  });
-
-  return merged;
-}
-
-// Builds id and title lookup sets for movies that should not be recommended again.
-function createExcludedMovieSet(favoriteMovies) {
-  return {
-    ids: new Set(
-      favoriteMovies
-        .map((movie) => Number(movie.id))
-        .filter((id) => Number.isFinite(id) && id > 0)
-    ),
-    titles: new Set(
-      favoriteMovies
-        .map((movie) => normalizeSearchTerm(movie.title))
-        .filter(Boolean)
-    )
-  };
 }
 
 // Formats a selected favorite movie as Title or Title (Year) for response metadata.
@@ -2544,13 +2145,20 @@ function clampNumber(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-// Serves static files from the public directory while preventing path traversal.
+// Serves files from inside the public directory only, including the clean page addresses.
 function serveStatic(pathname, res) {
-  const requestedPath = pathname === "/" ? "/index.html" : pathname;
-  const decodedPath = decodeURIComponent(requestedPath);
-  const filePath = path.normalize(path.join(PUBLIC_DIR, decodedPath));
+  let decodedPath;
 
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  try {
+    decodedPath = decodeURIComponent(PAGE_FILES.get(pathname) || pathname);
+  } catch (error) {
+    sendText(res, 400, "Bad request");
+    return;
+  }
+
+  const filePath = path.join(PUBLIC_DIR, decodedPath);
+
+  if (decodedPath.includes("\0") || !filePath.startsWith(PUBLIC_DIR + path.sep)) {
     sendText(res, 403, "Forbidden");
     return;
   }
@@ -2578,8 +2186,8 @@ function sanitizeMessages(messages) {
   return messages
     .slice(-12)
     .map((message) => ({
-      role: message.role === "model" ? "model" : "user",
-      text: String(message.text || "").trim().slice(0, 2000)
+      role: message?.role === "model" ? "model" : "user",
+      text: String(message?.text || "").trim().slice(0, 2000)
     }))
     .filter((message) => message.text.length > 0);
 }
@@ -2641,43 +2249,6 @@ function sanitizeFavoriteMovieDetails(favoriteMovies) {
     .filter(Boolean);
 }
 
-// Reads and parses a JSON request body with a small size guard.
-function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    let raw = "";
-
-    req.on("data", (chunk) => {
-      raw += chunk;
-      if (raw.length > 100_000) {
-        req.destroy();
-        reject(new Error("Request body is too large."));
-      }
-    });
-
-    req.on("end", () => {
-      try {
-        resolve(raw ? JSON.parse(raw) : {});
-      } catch (error) {
-        reject(error);
-      }
-    });
-
-    req.on("error", reject);
-  });
-}
-
-// Sends a JSON response with the project's standard content type.
-function sendJson(res, status, payload) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify(payload));
-}
-
-// Sends a plain-text response for simple static-file errors.
-function sendText(res, status, text) {
-  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end(text);
-}
-
 // Chooses TMDB bearer-token auth when available and otherwise appends the API key query parameter.
 function getTmdbRequestOptions(tmdbUrl) {
   const headers = {};
@@ -2705,6 +2276,18 @@ function cleanSecret(value) {
   }
 
   return secret;
+}
+
+// Reads a whole number from the environment, falling back when it is blank or not a plain count.
+function readCount(value, fallback) {
+  const text = String(value ?? "").trim();
+  return /^\d{1,9}$/.test(text) ? Number(text) : fallback;
+}
+
+// Accepts one plain email address for the public contact, or leaves it blank.
+function sanitizeContactEmail(value) {
+  const email = cleanSecret(value);
+  return /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : "";
 }
 
 // Loads simple KEY=value pairs from the local .env file without overriding existing environment variables.
@@ -2741,3 +2324,9 @@ function loadEnvFile(filePath) {
     }
   }
 }
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { closeDatabase, createServer };

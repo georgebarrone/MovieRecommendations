@@ -1,0 +1,266 @@
+/* The skip link stays off screen until keyboard focus brings it into the top corner. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 40;
+  padding: 12px 18px;
+  color: var(--film-text);
+  background: var(--film-field);
+  font-size: 0.95rem;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 16px));
+}
+
+.skip-link:focus {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #000;
+  transform: none;
+}
+
+/* Containers focused only by script need no ring; every real control keeps one. */
+#main-content:focus,
+[role="dialog"]:focus,
+main:focus {
+  outline: none;
+}
+
+/* In-page jumps stop short of the section so its heading is never tucked under the nav. */
+#mood,
+#search,
+#taste,
+#chat,
+#main-content {
+  scroll-margin-top: 20px;
+}
+
+/* The section nav, footer, and motion toggle share one slim black strip with two rows of holes. */
+.site-nav,
+.site-footer,
+.motion-toggle {
+  --strip-holes: repeating-linear-gradient(
+    90deg,
+    transparent 0 8px,
+    var(--film-hole) 8px 14px,
+    transparent 14px 22px
+  );
+  background-color: var(--film-black);
+  background-image: var(--strip-holes), var(--strip-holes);
+  background-position: left 3px, left calc(100% - 3px);
+  background-repeat: repeat-x;
+  background-size: 22px 5px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.site-nav {
+  position: relative;
+  z-index: 5;
+  width: min(900px, 100%);
+  margin: 0 auto 24px;
+  padding: 11px 0;
+}
+
+.site-nav ul,
+.site-footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-nav li,
+.site-footer li {
+  display: flex;
+}
+
+.site-nav li + li,
+.site-footer li + li {
+  border-left: 1px solid rgba(255, 255, 255, 0.34);
+}
+
+.site-nav a,
+.site-footer a {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px clamp(8px, 2.6vw, 24px);
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.site-nav a:hover,
+.site-nav a:focus-visible,
+.site-footer a:hover,
+.site-footer a:focus-visible {
+  color: #050505;
+  background: var(--film-field);
+}
+
+/* The footer sits above the dimmed poster wall on its own solid strip. */
+.site-footer {
+  position: relative;
+  z-index: 2;
+  width: min(900px, calc(100% - 32px));
+  margin: 0 auto 24px;
+  padding: 14px 12px;
+  text-align: center;
+}
+
+.site-footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The motion toggle follows the footer by default, so it never lies on top of content. */
+.motion-toggle {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  min-height: 42px;
+  margin: 0 auto 24px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.motion-toggle[hidden] {
+  display: none;
+}
+
+.motion-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Wide screens have an empty gutter beside every view, which is the only place it can float. */
+@media (min-width: 84em) {
+  .motion-toggle {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    max-width: 150px;
+    margin: 0;
+  }
+}
+
+/* Roomy windows keep the section nav in reach while scrolling. */
+@media (min-width: 701px) and (min-height: 600px) {
+  .site-nav {
+    position: sticky;
+    top: 0;
+  }
+
+  html:has(.site-nav) {
+    scroll-padding-top: 60px;
+  }
+}
+
+@media (max-width: 460px) {
+  .site-nav {
+    margin-bottom: 16px;
+  }
+
+  .site-nav a {
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+
+  .site-footer {
+    width: calc(100% - 14px);
+  }
+}
+
+/* Text pages reuse the marquee and stage with left-aligned copy at a readable measure. */
+.text-page .marquee {
+  padding: 60px 0;
+}
+
+.text-page .marquee-title {
+  font-size: clamp(1.7rem, 6.4vw, 4rem);
+}
+
+.text-page .stage-stack {
+  display: block;
+  text-align: left;
+}
+
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 0;
+  color: var(--ink);
+  font-size: 0.95rem;
+  text-underline-offset: 3px;
+}
+
+.text-page-corner {
+  width: min(900px, 100%);
+  margin: 0 auto 10px;
+}
+
+.text-page-body {
+  max-width: 68ch;
+  margin: 0 auto;
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.text-page-body h2 {
+  margin: 36px 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.34);
+  font-size: clamp(1.35rem, 3.6vw, 1.9rem);
+  line-height: 1.15;
+  text-align: left;
+}
+
+.text-page-body h3 {
+  margin: 22px 0 6px;
+  font-size: 1.05rem;
+}
+
+.text-page-body p,
+.text-page-body ul {
+  margin: 0 0 14px;
+}
+
+.text-page-body ul {
+  padding-left: 22px;
+}
+
+.text-page-body li {
+  margin-bottom: 8px;
+}
+
+.text-page-body a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.text-page-body code {
+  font-family: var(--text-font);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* High-contrast modes keep an edge around each strip and drop the painted holes. */
+@media (forced-colors: active) {
+  .site-nav,
+  .site-footer,
+  .motion-toggle {
+    border: 1px solid;
+    background-image: none;
+  }
+}
