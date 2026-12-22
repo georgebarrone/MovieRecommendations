@@ -54,6 +54,8 @@
 
 html {
   min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -795,6 +797,8 @@ textarea {
   width: 100%;
   border: 0;
   border-radius: 0;
+  appearance: none;
+  text-overflow: ellipsis;
   color: var(--film-text);
   overflow: hidden;
   background-color: var(--film-black);
@@ -1029,6 +1033,8 @@ textarea:focus {
 .related-results-modal {
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Going back restores an exact position, which anchoring would nudge as posters settle. */
+  overflow-anchor: none;
 }
 
 .related-results-modal.detail-open {
@@ -2057,7 +2063,7 @@ textarea:focus {
   }
 
   h2 {
-    font-size: clamp(1.4rem, 5vw, 1.85rem);
+    font-size: clamp(1.35rem, 6.6vw, 1.85rem);
     line-height: 1.08;
     overflow-wrap: break-word;
   }
@@ -2072,7 +2078,7 @@ textarea:focus {
   }
 
   .poster-grid {
-    grid-template-columns: repeat(2, minmax(104px, 148px));
+    grid-template-columns: repeat(4, minmax(0, 124px));
   }
 
   .genre-actor-form,
@@ -2101,15 +2107,11 @@ textarea:focus {
 
   .movie-search-modal,
   .related-results-modal,
+  .related-results-modal.detail-open,
+  .account-modal,
   .taste-profile-modal,
   .movie-feedback-modal {
     padding: 14px 10px 18px;
-    padding:
-      max(14px, env(safe-area-inset-top))
-      10px
-      max(18px, env(safe-area-inset-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .movie-results {
@@ -2117,15 +2119,10 @@ textarea:focus {
     max-height: min(42dvh, 300px);
   }
 
-  .chat-header {
-    grid-template-columns: 1fr;
-    justify-items: center;
-  }
-
-  .chat-header h2,
-  .status-pill {
-    grid-column: 1;
-    justify-self: center;
+  .messages {
+    min-height: 180px;
+    max-height: min(420px, 60vh);
+    max-height: min(420px, 60svh);
   }
 
   .message {
@@ -2144,7 +2141,6 @@ textarea:focus {
 
   .related-results-popover {
     width: 100%;
-    overflow-x: hidden;
   }
 
   .related-movie-detail {
@@ -2157,7 +2153,7 @@ textarea:focus {
   }
 
   .related-movie-detail .related-movie-poster {
-    width: min(190px, 54vw);
+    width: min(210px, 58vw);
     align-self: center;
     max-height: none;
   }
@@ -2186,17 +2182,50 @@ textarea:focus {
     min-width: 0;
   }
 
-  .related-results-topline,
-  .library-topline {
-    align-items: flex-start;
+  /* Close stays beside the title while Want to Watch gets a full-width row of its own. */
+  .related-results-topline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 10px;
   }
 
   .related-results-controls {
-    flex-wrap: wrap;
+    display: contents;
   }
 
-  .feedback-action-button {
-    min-width: 132px;
+  .related-results-close {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  #want-watch-button {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  /* The detail panel repeats the full title, so its heading can stay short. */
+  .detail-open .related-results-topline h2 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .related-results-status:empty {
+    min-height: 0;
+    margin: 0 0 12px;
+  }
+
+  /* Whole holes fit the strip at any phone width instead of being cut at the right edge. */
+  .stage-stack::before,
+  .stage-stack::after,
+  .watchlist-page-shell::before,
+  .watchlist-page-shell::after,
+  .watchlist-movie-button::before,
+  .watchlist-movie-button::after {
+    background-position: 0 center, center;
+    background-repeat: round no-repeat, no-repeat;
   }
 
   .watchlist-page {
@@ -2204,12 +2233,8 @@ textarea:focus {
   }
 
   .watchlist-page-header {
-    grid-template-columns: 1fr;
-    justify-items: center;
-  }
-
-  .watchlist-page-header h2 {
-    grid-column: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
   }
 
   .watchlist-grid {
@@ -2240,7 +2265,7 @@ textarea:focus {
   }
 
   .marquee-title {
-    font-size: 2.08rem;
+    font-size: clamp(2.08rem, 11.5vw, 3.05rem);
   }
 
   .stage-stack {
@@ -2250,14 +2275,16 @@ textarea:focus {
       calc(24px + var(--stage-film-height));
   }
 
-  h2 {
-    font-size: 1.16rem;
-    line-height: 1.08;
-    overflow-wrap: break-word;
+  .poster-grid {
+    gap: 8px;
   }
 
-  .poster-grid {
-    grid-template-columns: repeat(2, minmax(0, 128px));
+  .poster-slot h3 {
+    font-size: 0.74rem;
+  }
+
+  .poster-slot p {
+    font-size: 0.72rem;
   }
 
   .pick-search-button,
@@ -2269,10 +2296,6 @@ textarea:focus {
     min-height: 102px;
   }
 
-  .messages {
-    min-height: 320px;
-  }
-
   .related-movie-card {
     grid-template-columns: 82px minmax(0, 1fr);
   }
@@ -2281,32 +2304,16 @@ textarea:focus {
     width: 100%;
   }
 
-  .related-movie-detail .related-movie-poster {
-    width: min(160px, 50vw);
-  }
-
-  .account-corner {
-    justify-content: stretch;
-  }
-
-  .account-button,
-  .account-menu {
-    width: 100%;
-  }
-
-  .related-results-topline {
-    gap: 8px;
-  }
-
-  .related-results-controls {
-    justify-content: flex-end;
+  .account-button {
+    width: auto;
+    min-width: 200px;
+    max-width: 100%;
   }
 
   .feedback-action-button {
     min-width: 112px;
     padding-right: 12px;
     padding-left: 12px;
-    font-size: 0.76rem;
   }
 
   .watchlist-grid {
@@ -2325,10 +2332,6 @@ textarea:focus {
       calc(24px + var(--stage-film-height));
   }
 
-  .watchlist-page-header h2 {
-    font-size: 2.08rem;
-  }
-
   .movie-feedback-summary {
     grid-template-columns: 92px minmax(0, 1fr);
   }
@@ -2340,6 +2343,20 @@ textarea:focus {
 
   .taste-tuner-poster {
     width: 64px;
+  }
+}
+
+/* The smallest phones go back to two rows of picks so posters and titles stay legible. */
+@media (max-width: 349px) {
+  .poster-grid {
+    grid-template-columns: repeat(2, minmax(0, 112px));
+  }
+
+  .movie-search-topline h2,
+  .related-results-topline h2,
+  .account-topline h2,
+  .library-topline h2 {
+    font-size: 1.15rem;
   }
 }
 

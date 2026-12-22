@@ -57,6 +57,7 @@ const fallbackWallPosters = [
 let currentPosterWallPosters = [];
 let posterWallResizeFrame = 0;
 let posterWallLayoutKey = "";
+let posterWallRows = 0;
 let posterWallColumns = [];
 let posterWallAnimationFrame = 0;
 let posterWallLastTimestamp = 0;
@@ -93,13 +94,19 @@ function renderPosterWall(posters) {
   currentPosterWallPosters = usablePosters;
 
   const { columnCount, rowsPerColumn, posterStride } = getPosterWallLayout();
-  const layoutKey = `${columnCount}:${rowsPerColumn}:${Math.round(posterStride)}`;
+  const layoutKey = `${columnCount}:${Math.round(posterStride)}`;
 
-  if (layoutKey === posterWallLayoutKey && posterWall.children.length) {
+  // Phone address bars change the height while scrolling, so spare rows never force a reshuffle.
+  if (
+    layoutKey === posterWallLayoutKey &&
+    rowsPerColumn <= posterWallRows &&
+    posterWall.children.length
+  ) {
     return;
   }
 
   posterWallLayoutKey = layoutKey;
+  posterWallRows = rowsPerColumn;
   posterWall.style.setProperty("--poster-wall-columns", columnCount);
   stopPosterWallAnimation();
   posterWall.replaceChildren();

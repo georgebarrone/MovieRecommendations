@@ -93,12 +93,19 @@ main:focus {
   text-decoration: none;
 }
 
-.site-nav a:hover,
 .site-nav a:focus-visible,
-.site-footer a:hover,
 .site-footer a:focus-visible {
   color: #050505;
   background: var(--film-field);
+}
+
+/* Touch screens keep :hover on after a tap, which would look like a selected section. */
+@media (hover: hover) {
+  .site-nav a:hover,
+  .site-footer a:hover {
+    color: #050505;
+    background: var(--film-field);
+  }
 }
 
 /* The footer sits above the dimmed poster wall on its own solid strip. */
@@ -153,8 +160,8 @@ main:focus {
   }
 }
 
-/* Roomy windows keep the section nav in reach while scrolling. */
-@media (min-width: 701px) and (min-height: 600px) {
+/* Every window tall enough to spare the room keeps the section nav in reach while scrolling. */
+@media (min-height: 500px) {
   .site-nav {
     position: sticky;
     top: 0;
@@ -170,8 +177,15 @@ main:focus {
     margin-bottom: 16px;
   }
 
+  /* Links share the full width so each one is an easy target. */
+  .site-nav li {
+    flex: 1 1 auto;
+  }
+
   .site-nav a {
-    padding: 4px 8px;
+    flex: 1;
+    justify-content: center;
+    padding: 4px 6px;
     font-size: 0.8rem;
   }
 
@@ -253,6 +267,154 @@ main:focus {
   font-family: var(--text-font);
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+/* Long windows on small screens keep their title and Close button in view while they scroll. */
+@media (max-width: 700px), (max-height: 500px) {
+  [class*="-modal"] {
+    overscroll-behavior: contain;
+  }
+
+  .related-results-topline,
+  .library-topline,
+  .account-topline,
+  .movie-search-topline {
+    position: sticky;
+    /* Reaches up through the window's own top padding so nothing shows above the title. */
+    top: -14px;
+    z-index: 4;
+    align-items: center;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    background: #050505;
+  }
+
+  /* An inner scroller would hold the sticky title still, so the window itself does the scrolling. */
+  .library-popover {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* The title row already covers the top edge, so results wait just beneath it. */
+  .account-data-popover > .library-status {
+    top: 50px;
+  }
+}
+
+/* Phones held sideways are wide but short, so windows start at the top edge. */
+@media (max-height: 500px) {
+  .movie-search-modal,
+  .related-results-modal,
+  .related-results-modal.detail-open,
+  .account-modal,
+  .taste-profile-modal,
+  .movie-feedback-modal,
+  .account-data-modal,
+  .recovery-codes-modal,
+  .consent-modal {
+    padding: 14px 16px;
+  }
+
+  .movie-results {
+    max-height: 46vh;
+    max-height: 46svh;
+  }
+}
+
+/* Fingers need bigger targets than a mouse, and iOS zooms the page into any field under 16px. */
+@media (max-width: 700px), (pointer: coarse) {
+  input,
+  textarea,
+  .film-select {
+    font-size: max(16px, 1rem);
+  }
+
+  .small-button,
+  .check-option,
+  .external-link-button,
+  .watchlist-pick-actions .external-link-button,
+  .related-results-tools .related-results-back,
+  .account-menu button,
+  .account-tab,
+  .google-button,
+  .text-button,
+  .home-link,
+  .motion-toggle {
+    min-height: 44px;
+  }
+
+  .movie-search-close,
+  .related-results-close,
+  .account-close,
+  .library-close {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  /* Shorter strips leave no room for their own label. */
+  .feedback-action-button,
+  .taste-tuner-actions .taste-feedback-button {
+    min-height: 54px;
+  }
+
+  .related-movie-provider-link,
+  .related-movie-essay-title {
+    padding: 10px 0;
+  }
+
+  .taste-profile-item {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .taste-profile-remove-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* These stay small on screen, but their touch area reaches past the edges. */
+  .remove-movie::after,
+  .site-nav a::after,
+  .site-footer a::after {
+    position: absolute;
+    content: "";
+  }
+
+  .remove-movie::after {
+    inset: -8px;
+  }
+
+  .site-nav a,
+  .site-footer a {
+    position: relative;
+  }
+
+  .site-nav a::after,
+  .site-footer a::after {
+    inset: -8px 0;
+  }
+
+  .star-options {
+    flex: 0 1 200px;
+  }
+
+  .movie-feedback-rating .star-rating {
+    flex: 1 1 220px;
+  }
+
+  .star-option {
+    flex: 1 1 0;
+    width: auto;
+    height: 44px;
+  }
+
+  .star-option svg {
+    padding: 8px 1px;
+  }
+
+  .account-menu {
+    background: #050505;
+  }
 }
 
 /* High-contrast modes keep an edge around each strip and drop the painted holes. */

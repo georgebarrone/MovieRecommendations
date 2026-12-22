@@ -8,9 +8,9 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="/styles.css?v=lock-1">
-    <link rel="stylesheet" href="/features.css?v=lock-1">
-    <link rel="stylesheet" href="/site.css?v=lock-1">
+    <link rel="stylesheet" href="/styles.css?v=mobile-1">
+    <link rel="stylesheet" href="/features.css?v=mobile-1">
+    <link rel="stylesheet" href="/site.css?v=mobile-1">
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -167,6 +167,7 @@
               name="genreActor"
               type="search"
               autocomplete="off"
+              enterkeyhint="search"
               placeholder="Try neo-noir, Florence Pugh, road trip..."
             >
             <button type="submit">Search</button>
@@ -245,9 +246,7 @@
           <div class="messages" id="messages" role="log" aria-label="Conversation" tabindex="0">
             <article class="message message-bot">
               <div class="avatar" aria-hidden="true">M</div>
-              <div class="bubble">
-                <p>What kind of movie would you like tonight?</p>
-              </div>
+              <div class="bubble"><p>What kind of movie would you like tonight?</p></div>
             </article>
           </div>
 
@@ -257,6 +256,7 @@
               id="message-input"
               name="message"
               rows="2"
+              enterkeyhint="send"
               placeholder="I want a smart sci-fi thriller under two hours..."
               aria-describedby="chat-privacy-note"
               required
@@ -943,8 +943,8 @@
     <button class="motion-toggle" id="motion-toggle" type="button">Pause background</button>
 
     <!-- The browser app script wires the static markup to API calls and UI state. -->
-    <script src="/poster-wall.js?v=lock-1"></script>
-    <script src="/app.js?v=lock-1"></script>
-    <script src="/site.js?v=lock-1"></script>
+    <script src="/poster-wall.js?v=mobile-1"></script>
+    <script src="/app.js?v=mobile-1"></script>
+    <script src="/site.js?v=mobile-1"></script>
   </body>
 </html>

@@ -228,6 +228,18 @@ const AUTH_RESULT_MESSAGES = {
   "google-failed": "Google sign-in didn't work. Please try again."
 };
 
+// Every window with the function that closes it, frontmost first.
+const LAYERED_MODALS = [
+  [consentModal, closeConsent],
+  [recoveryCodesModal, closeRecoveryCodes],
+  [movieFeedbackModal, closeMovieFeedbackModal],
+  [accountModal, closeAccountModal],
+  [accountDataModal, closeAccountData],
+  [tasteProfileModal, closeTasteProfile],
+  [relatedResultsModal, closeRelatedResults],
+  [movieSearchModal, closeMoviePicker]
+];
+
 // Mutable interaction state coordinates modals, loading flags, cached results, auth state, and saved movie selections.
 let activeSlotIndex = -1;
 let searchResults = [];
@@ -285,6 +297,8 @@ let movieFeedbackReturnFocus = null;
 let selectedWatchlistMovie = null;
 let dialogRating = null;
 let ratingGroupCount = 0;
+let backStepDepth = readBackStepDepth();
+let backStepHref = window.location.href;
 const ratingTimers = new Map();
 
 // Chat form submission sends non-empty text through the main chat request flow.
@@ -444,6 +458,15 @@ tasteMovieSearchInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && tasteHighlightedResult >= 0) {
     event.preventDefault();
     selectTasteMovie(tasteSearchResults[tasteHighlightedResult]);
+  }
+});
+
+// Coming back to a typed title, such as after hiding a phone keyboard, brings its matches back.
+tasteMovieSearchInput.addEventListener("focus", () => {
+  const query = tasteMovieSearchInput.value.trim();
+
+  if (query.length >= 2 && tasteMovieResults.hidden) {
+    searchTasteMovies(query);
   }
 });
 
@@ -627,16 +650,7 @@ watchlistFilter.addEventListener("input", () => {
 watchlistSort.addEventListener("change", () => renderWatchlist());
 
 // Clicking modal backdrops closes the active overlay while preserving clicks inside each popover.
-[
-  [movieSearchModal, closeMoviePicker],
-  [relatedResultsModal, closeRelatedResults],
-  [accountModal, closeAccountModal],
-  [accountDataModal, closeAccountData],
-  [tasteProfileModal, closeTasteProfile],
-  [movieFeedbackModal, closeMovieFeedbackModal],
-  [recoveryCodesModal, closeRecoveryCodes],
-  [consentModal, closeConsent]
-].forEach(([modal, closeModal]) => {
+LAYERED_MODALS.forEach(([modal, closeModal]) => {
   modal.addEventListener("click", (event) => {
     if (event.target === modal) {
       closeModal();
@@ -650,23 +664,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (!consentModal.hidden) {
-    closeConsent();
-  } else if (!recoveryCodesModal.hidden) {
-    closeRecoveryCodes();
-  } else if (!movieFeedbackModal.hidden) {
-    closeMovieFeedbackModal();
-  } else if (!accountModal.hidden) {
-    closeAccountModal();
-  } else if (!accountDataModal.hidden) {
-    closeAccountData();
-  } else if (!tasteProfileModal.hidden) {
-    closeTasteProfile();
-  } else if (!relatedResultsModal.hidden) {
-    closeRelatedResults();
-  } else if (!movieSearchModal.hidden) {
-    closeMoviePicker();
-  } else if (!accountMenu.hidden) {
+  if (closeTopModal()) {
+    return;
+  }
+
+  if (!accountMenu.hidden) {
     closeAccountMenu();
     accountButton.focus();
   } else if (!watchlistPage.hidden && !event.target.closest?.("input, select")) {
@@ -728,6 +730,21 @@ window.addEventListener("pagehide", () => {
 // Browser history events keep the watchlist page and home view in sync with the hash.
 window.addEventListener("popstate", syncViewFromLocation);
 window.addEventListener("hashchange", syncViewFromLocation);
+
+// The phone's back button or swipe closes the front window instead of leaving the site.
+window.addEventListener("popstate", handleBackStep);
+LAYERED_MODALS.forEach(([modal]) => {
+  new MutationObserver(syncBackSteps).observe(modal, {
+    attributes: true,
+    attributeFilter: ["hidden"]
+  });
+});
+document.addEventListener("click", (event) => {
+  // Jumping to a section is not a step back, even when it reuses the current address.
+  if (event.target.closest?.('a[href^="#"]')) {
+    backStepHref = "";
+  }
+});
 
 // Initial rendering hydrates the main screen, poster wall, account state, and hash-based view.
 createFilterControls();
@@ -795,6 +812,7 @@ async function runRelatedRequest(options) {
   resetRelatedView();
   relatedResultsTitle.textContent = options.loadingTitle;
   relatedResultsStatus.textContent = options.loadingStatus;
+  relatedResultsModal.scrollTop = 0;
   relatedResultsTitle.focus();
 
   try {
@@ -1061,6 +1079,12 @@ function renderTasteMovieResults() {
     selectTasteMovie
   );
   highlightMovieOption(tasteMovieSearchInput, tasteMovieResults, tasteHighlightedResult);
+
+  // An on-screen keyboard can cover the matches, so the search box moves up to make room.
+  const visibleHeight = window.visualViewport?.height || window.innerHeight;
+  if (tasteMovieResults.getBoundingClientRect().bottom > visibleHeight) {
+    tasteMovieSearchInput.scrollIntoView({ block: "start" });
+  }
 }
 
 // Moves a search result into the reaction card where it can be marked liked or disliked.
@@ -1625,8 +1649,10 @@ function rememberRelatedView(focusMovieId) {
     data: lastRelatedResultsData,
     movie: selectedRelatedMovie,
     request: lastRelatedRequest,
-    focusMovieId
+    focusMovieId,
+    scrollTop: relatedResultsModal.scrollTop
   });
+  syncBackSteps();
 }
 
 // Returns to the previous results view and puts focus back where the user was.
@@ -1646,11 +1672,13 @@ function goBackInRelated() {
   lastRelatedRequest = previous.request;
   lastHiddenMovie = null;
   showRelatedView(previous.data, previous.movie, previous.focusMovieId);
+  relatedResultsModal.scrollTop = previous.scrollTop;
 }
 
 // Shows either a results list or one movie's detail, then moves focus to the right place.
 function showRelatedView(data, movie = null, focusMovieId = null) {
   lastRelatedResultsData = data;
+  relatedResultsModal.scrollTop = 0;
 
   if (movie) {
     showRelatedMovieDetail(movie);
@@ -2767,7 +2795,14 @@ function closeWatchlist(options = {}) {
   watchlistGrid.replaceChildren();
   updateLibraryBodyLock();
 
-  if (options.updateHistory && window.location.hash === "#watchlist") {
+  let isHome = !window.location.hash;
+
+  if (options.updateHistory && history.state?.view === "watchlist") {
+    // Stepping back over the entry made on opening keeps the back button from reopening the page.
+    history.go(-(readBackStepDepth() + 1));
+    isHome = true;
+  } else if (options.updateHistory && window.location.hash === "#watchlist") {
+    isHome = true;
     history.replaceState(
       { view: "home" },
       "",
@@ -2776,9 +2811,74 @@ function closeWatchlist(options = {}) {
   }
 
   // A section link in the address bar already says where to go.
-  if (!window.location.hash) {
+  if (isHome) {
     window.scrollTo({ top: 0, left: 0 });
     watchlistReturnFocus?.focus();
+  }
+}
+
+// Closes the frontmost window and reports whether there was one.
+function closeTopModal() {
+  const top = LAYERED_MODALS.find(([modal]) => !modal.hidden);
+  top?.[1]();
+  return Boolean(top);
+}
+
+// Counts what the back button should undo: open windows, plus earlier views inside the results.
+function countBackSteps() {
+  return LAYERED_MODALS.filter(([modal]) => !modal.hidden).length + relatedHistory.length;
+}
+
+// Reads how many open windows the current history entry stands for.
+function readBackStepDepth() {
+  return Number(history.state?.layer) || 0;
+}
+
+// Gives each newly opened layer a history entry. Entries left by closed layers are reused.
+function syncBackSteps() {
+  if (window.location.href !== backStepHref) {
+    backStepHref = window.location.href;
+    backStepDepth = readBackStepDepth();
+  }
+
+  while (backStepDepth < countBackSteps()) {
+    backStepDepth += 1;
+    history.pushState({ ...history.state, layer: backStepDepth }, "");
+  }
+}
+
+// Turns one step back into one closed layer, skipping entries whose layer was already closed.
+function handleBackStep() {
+  const depth = readBackStepDepth();
+  const isStepBack = window.location.href === backStepHref && depth < backStepDepth;
+  backStepHref = window.location.href;
+  backStepDepth = depth;
+
+  if (!isStepBack) {
+    return;
+  }
+
+  const openCount = countBackSteps();
+
+  if (relatedHistory.length && LAYERED_MODALS.find(([modal]) => !modal.hidden)[0] === relatedResultsModal) {
+    goBackInRelated();
+  } else {
+    closeTopModal();
+  }
+
+  const remaining = countBackSteps();
+
+  if (remaining > depth) {
+    // The recovery codes window stays open until its codes are saved.
+    syncBackSteps();
+    return;
+  }
+
+  const target = openCount ? remaining : -1;
+
+  if (target < depth) {
+    backStepDepth = Math.max(target, 0);
+    history.go(target - depth);
   }
 }
 

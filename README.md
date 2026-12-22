@@ -42,6 +42,7 @@ These diagrams predate the site's own recommendation engine, so they still show 
 - Account merging: choosing Link Google with a Google account that already made its own password-free account offers to merge it into the signed-in password account. Saved and hidden movies move over, the newer entry wins for duplicates, and nothing happens until it is confirmed.
 - Password recovery without email: each password account gets eight one-time recovery codes.
 - Rate limits on logins, chat, recommendations, and lookups.
+- Phone layout: the same tools and look as desktop, with larger tap targets, window titles and Close buttons that stay in view, and a back button or swipe that closes the open window before leaving the site.
 - Data controls: download everything stored about you, clear taste data, or delete the account.
 - Watch list and taste profile flows for saving movies, marking likes/dislikes, and removing saved feedback.
 - Endpoints:
