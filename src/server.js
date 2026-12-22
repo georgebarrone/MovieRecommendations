@@ -286,6 +286,8 @@ function createServer({
   // Each route is keyed by method and exact path.
   const routes = new Map([
     ["POST /api/unlock", (url, req, res) => lock.unlock(req, res)],
+    ["POST /api/lock", (url, req, res) => lock.lockNow(req, res)],
+    ["POST /api/activity", (url, req, res) => lock.reportActivity(req, res)],
     ["GET /api/site-config", (url, req, res) => handleSiteConfig(res)],
     ["GET /api/auth/me", (url, req, res) => handleAuthMe(req, res)],
     ["POST /api/auth/register", (url, req, res) => handleAuthRegister(limits, req, res)],

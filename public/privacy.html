@@ -85,17 +85,18 @@
             <h2>Cookies and browser storage</h2>
             <ul>
               <li><strong>Sign-in cookie</strong> (<code>movie_match_session</code>): keeps you signed in for up to 30 days. Logging out removes it.</li>
-              <li><strong>Unlock cookie</strong> (<code>need_a_rec_unlocked</code>): remembers that this browser entered the site PIN, while the site is private. It lasts up to 30 days and does not contain the PIN.</li>
+              <li><strong>Unlock cookie</strong> (<code>need_a_rec_unlocked</code>): remembers that this browser entered the site PIN, while the site is private. The PIN is needed again after about 3 minutes without use. The cookie lasts up to 30 days after your last visit and does not contain the PIN.</li>
               <li><strong>Google sign-in cookie</strong> (<code>need_a_rec_google</code>): protects the trip to Google and back. It lasts up to 10 minutes and is set only when you use Google sign-in.</li>
               <li><strong><code>need-a-rec-motion</code></strong>: remembers whether you paused the moving background.</li>
               <li><strong><code>need-a-rec-filters</code></strong>: remembers your runtime, decade, and streaming filters.</li>
               <li><strong><code>need-a-rec-hidden</code></strong>: remembers movies you hid without an account.</li>
               <li><strong><code>need-a-rec-consent</code></strong>: remembers that you confirmed you are 18 or older and agreed to this policy, so we do not ask again.</li>
-              <li><strong>Offline app files</strong>: your browser keeps a copy of this site's pages, styles, and scripts so it opens without a connection. If the site is private and your unlock ends, the copy is erased the next time you open the site online. Offline, it opens for up to 30 days after your last online visit.</li>
+              <li><strong><code>need-a-rec-active</code></strong>: remembers when you last used the site in this browser, so it can lock after a quiet spell.</li>
+              <li><strong>Offline app files</strong>: your browser keeps a copy of this site's pages, styles, and scripts so it opens without a connection. If the site is private, the copy stays when the site locks after a quiet spell, and is erased the next time you open the site online after the PIN has changed or after 30 days away. Offline, it opens for up to 30 days after your last online visit.</li>
               <li><strong>Offline watch list</strong>: only if you install the site as an app and log in, your device keeps a copy of your account name, watch list, history, ratings, and their posters. Logging out erases it.</li>
             </ul>
             <p>
-              The four <code>need-a-rec-</code> settings are saved in your browser's local storage. They stay on your device until
+              The five <code>need-a-rec-</code> settings are saved in your browser's local storage. They stay on your device until
               you clear this site's data in your browser, and deleting your account clears the filters
               and hidden movies but not your other choices. When you search, your browser sends your filters and hidden movies to
               our server so it can leave out the wrong results.
@@ -226,5 +227,6 @@
     </footer>
 
     <script src="/site.js?v=__BUILD__"></script>
+    <script src="/idle-lock.js?v=__BUILD__"></script>
   </body>
 </html>

@@ -175,7 +175,7 @@
 
       for (let node = top; node && node !== document.body; node = node.parentElement) {
         Array.from(node.parentElement?.children || []).forEach((sibling) => {
-          if (sibling !== node && !["SCRIPT", "STYLE", "LINK"].includes(sibling.tagName)) {
+          if (sibling !== node && !sibling.matches("script, style, link, .lock-warning")) {
             nextInert.add(sibling);
           }
         });

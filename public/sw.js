@@ -19,7 +19,8 @@ const VERSIONED_FILES = [
   "/poster-wall.js",
   "/pwa.js",
   "/app.js",
-  "/site.js"
+  "/site.js",
+  "/idle-lock.js"
 ].map((file) => `${file}?v=${BUILD}`);
 const OTHER_FILES = [
   "/favicon.ico",
@@ -95,8 +96,11 @@ self.addEventListener("fetch", (event) => {
 async function loadPage(event) {
   const response = (await event.preloadResponse) || (await fetch(event.request));
 
+  // A quiet spell only asks for the PIN again. A changed PIN or a long absence also clears this device.
   if (response.headers.has("X-Site-Locked")) {
-    await forgetEverything();
+    if (response.headers.get("X-Site-Locked") !== "idle") {
+      await forgetEverything();
+    }
   } else if (response.ok) {
     await markChecked();
   }

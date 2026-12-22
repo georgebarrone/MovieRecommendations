@@ -579,7 +579,9 @@ recoverySaved.addEventListener("change", () => {
   recoveryCodesStatus.textContent = "";
 });
 window.addEventListener("beforeunload", (event) => {
-  if (!recoveryCodesModal.hidden && !recoverySaved.checked) {
+  const isLocking = document.documentElement.classList.contains("is-locking");
+
+  if (!recoveryCodesModal.hidden && !recoverySaved.checked && !isLocking) {
     event.preventDefault();
   }
 });

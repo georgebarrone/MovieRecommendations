@@ -48,7 +48,7 @@ test("a locked site refuses every other API route", async () => {
   assert.equal((await browser.register("locked-out")).status, 401);
 });
 
-test("the right PIN unlocks one browser for 30 days", async () => {
+test("the right PIN unlocks one browser", async () => {
   const browser = app.createBrowser();
   const response = await browser.post("/api/unlock", { pin: PIN });
   assert.equal(response.status, 200);
@@ -58,13 +58,46 @@ test("the right PIN unlocks one browser for 30 days", async () => {
   assert.equal((await browser.get("/api/auth/me")).status, 200);
   assert.equal((await app.createBrowser().get("/api/auth/me")).status, 401);
 
-  const [expiresAt, signature] = decodeURIComponent(browser.cookies.get("need_a_rec_unlocked")).split(".");
+  const [idleAt, signature] = decodeURIComponent(browser.cookies.get("need_a_rec_unlocked")).split(".");
   const forger = app.createBrowser();
-  forger.cookies.set("need_a_rec_unlocked", `${Number(expiresAt) + 1}.${signature}`);
+  forger.cookies.set("need_a_rec_unlocked", `${Number(idleAt) + 1}.${signature}`);
   assert.equal((await forger.get("/api/auth/me")).status, 401);
 
-  clock += 31 * 24 * 60 * 60 * 1000;
+});
+
+test("three quiet minutes bring the PIN back, and use holds it off", async () => {
+  const browser = app.createBrowser();
+  const minute = 60 * 1000;
+  await browser.post("/api/unlock", { pin: PIN });
+
+  for (let index = 0; index < 3; index += 1) {
+    clock += 2.5 * minute;
+    const { data } = await browser.post("/api/activity");
+    assert.deepEqual(data, { idleSeconds: 180 });
+  }
+
+  // Requests the page makes by itself do not count as use.
+  clock += 2 * minute;
+  assert.equal((await browser.get("/api/auth/me")).status, 200);
+  clock += 1.5 * minute;
   assert.equal((await browser.get("/api/auth/me")).status, 401);
+  assert.equal((await browser.post("/api/activity")).status, 401);
+
+  // A quiet browser keeps its offline copy and may finish a Google sign-in, but nothing else.
+  assert.equal((await browser.get("/")).headers.get("x-site-locked"), "idle");
+  assert.notEqual((await browser.get("/api/auth/google/callback")).status, 401);
+  clock += 31 * 24 * 60 * minute;
+  assert.equal((await browser.get("/")).headers.get("x-site-locked"), "1");
+  assert.equal((await browser.get("/api/auth/google/callback")).status, 401);
+});
+
+test("a page can lock itself at once", async () => {
+  const browser = app.createBrowser();
+  assert.equal((await browser.post("/api/lock")).status, 401);
+  await browser.post("/api/unlock", { pin: PIN });
+  assert.equal((await browser.post("/api/lock")).status, 200);
+  assert.equal((await browser.get("/api/auth/me")).status, 401);
+  assert.match((await browser.get("/")).text, /id="lock-pin"/);
 });
 
 test("wrong PINs are refused and then slowed down", async () => {

@@ -205,6 +205,15 @@ body.install-open {
   display: none;
 }
 
+/* The lock warning covers the offline bar, and a locking page hides at once. */
+.lock-warning {
+  z-index: 46;
+}
+
+.is-locking body {
+  display: none;
+}
+
 .is-offline {
   padding-bottom: 56px;
 }

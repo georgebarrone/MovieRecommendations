@@ -38,7 +38,7 @@ These diagrams predate the site's own recommendation engine, so they still show 
 - "Not interested" to keep a movie out of future results.
 - Clickable recommendation results with expanded details, poster-linked YouTube trailers, optional embedded video essays, external links, and TMDB provider lookup.
 - Accounts with a password or, once configured, Google sign-in. Google can be linked to and unlinked from a password account.
-- Site lock: until the PIN is entered, visitors see only the poster wall and a PIN box, and the server refuses everything else. An unlocked browser stays unlocked for 30 days, or until the PIN changes.
+- Site lock: until the PIN is entered, visitors see only the poster wall and a PIN box, and the server refuses everything else. The PIN is needed again after 3 minutes without use, or when it changes. A playing video counts as use.
 - Account merging: choosing Link Google with a Google account that already made its own password-free account offers to merge it into the signed-in password account. Saved and hidden movies move over, the newer entry wins for duplicates, and nothing happens until it is confirmed.
 - Password recovery without email: each password account gets eight one-time recovery codes.
 - Rate limits on logins, chat, recommendations, and lookups.
