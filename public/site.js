@@ -89,6 +89,7 @@
 
       const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidden");
       containers.push(container);
+      guardPageRefresh(container);
 
       if (native?.get && native?.set) {
         Object.defineProperty(container, "hidden", {
@@ -143,6 +144,7 @@
       }
 
       updateInertBackground(top);
+      document.documentElement.classList.toggle("dialog-open", Boolean(top));
 
       if (top) {
         scheduleFocusRescue(top);
@@ -243,6 +245,71 @@
     });
 
     syncDialogs();
+  }
+
+  // Stops a drag past either end of a window from reaching the page, where phones turn it into a reload.
+  // Chrome on iPhone has its own pull to refresh, so this cannot rely on the overscroll styles alone.
+  function guardPageRefresh(container) {
+    let lastY = null;
+
+    container.addEventListener(
+      "touchstart",
+      (event) => {
+        lastY = event.touches.length === 1 ? event.touches[0].clientY : null;
+        stepOffEdges(event.target, container);
+      },
+      { passive: true }
+    );
+
+    container.addEventListener(
+      "touchmove",
+      (event) => {
+        // Pinching, and moving around a zoomed-in page, stay with the browser.
+        if (lastY === null || event.touches.length > 1 || window.visualViewport?.scale > 1.01) {
+          return;
+        }
+
+        const y = event.touches[0].clientY;
+        const distance = y - lastY;
+        lastY = y;
+
+        if (event.cancelable && distance && !hasRoomToScroll(event.target, container, distance)) {
+          event.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  // Fast flicks can start before a script may cancel them. Resting one pixel inside the edge means the
+  // window, not the page behind it, always takes the drag.
+  function stepOffEdges(target, container) {
+    for (let node = target; node; node = node === container ? null : node.parentElement) {
+      const end = node.scrollHeight - node.clientHeight;
+
+      if (end > 2 && /auto|scroll/.test(window.getComputedStyle(node).overflowY)) {
+        node.scrollTop = Math.min(Math.max(node.scrollTop, 1), end - 1);
+      }
+    }
+  }
+
+  // Checks every scrolling area from the finger out to the window for room in the drag's direction.
+  function hasRoomToScroll(target, container, distance) {
+    for (let node = target; node; node = node.parentElement) {
+      const isScroller = /auto|scroll/.test(window.getComputedStyle(node).overflowY);
+      const room =
+        distance > 0 ? node.scrollTop : node.scrollHeight - node.clientHeight - node.scrollTop;
+
+      if (isScroller && room > 1.5) {
+        return true;
+      }
+
+      if (node === container) {
+        return false;
+      }
+    }
+
+    return false;
   }
 
   // Sends the skip link to whichever main view is showing, since the home view can be hidden.

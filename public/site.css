@@ -318,12 +318,18 @@ body.install-open {
   overflow-wrap: anywhere;
 }
 
+/* An open window keeps drags to itself, so pulling past its edge cannot reload the page behind it. */
+html.dialog-open,
+html.dialog-open body {
+  overscroll-behavior: none;
+}
+
+[class*="-modal"] {
+  overscroll-behavior: contain;
+}
+
 /* Long windows on small screens keep their title and Close button in view while they scroll. */
 @media (max-width: 700px), (max-height: 500px) {
-  [class*="-modal"] {
-    overscroll-behavior: contain;
-  }
-
   .related-results-topline,
   .library-topline,
   .account-topline,
