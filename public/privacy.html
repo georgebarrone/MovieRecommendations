@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#050407">
     <title>Privacy Policy | Need a Rec?</title>
-    <meta name="description" content="What Need a Rec? stores, where it goes, and how to download or delete it.">
+    <meta name="description" content="What Need a Rec? collects, who receives it, and how to delete it.">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
@@ -28,190 +28,51 @@
 
         <div class="stage-stack">
           <div class="text-page-body">
-            <p><strong>Effective December 21, 2026</strong></p>
-            <p>
-              Need a Rec? helps you find something to watch. You can use most of it without an account.
-              This page explains what the site stores, which other companies receive data, and how to
-              download or delete yours.
-            </p>
+            <p><strong>Effective December 22, 2026</strong></p>
 
-            <h2>The short version</h2>
+            <h2>What we collect</h2>
             <ul>
-              <li>The site has no ads and no analytics or tracking scripts, and its code does not sell your data.</li>
-              <li>Your movie history is saved only if you create an account.</li>
-              <li>Chat messages go to Google Gemini, along with your current picks and saved taste.</li>
-              <li>You can download your data, clear it, or delete your account from the account menu at any time.</li>
-            </ul>
-
-            <h2>What we store when you have an account</h2>
-            <ul>
-              <li><strong>Account details:</strong> your username, display name, and the date you joined. We do not ask for an email address.</li>
-              <li><strong>Password:</strong> if you set one, we keep a salted scrypt hash of it, not the password itself.</li>
-              <li><strong>Recovery codes:</strong> if your account has a password, we keep a keyed hash of each unused one-time code and the date it was made. We cannot show you the codes again, and a used code is deleted.</li>
-              <li><strong>Google link:</strong> if you sign in with Google, we keep the ID number Google gives us for your Google account and the date you linked it.</li>
-              <li><strong>Movies you save:</strong> your watch list, watched movies, likes, dislikes, and star ratings, with dates and the part of the site you saved each one from.</li>
-              <li><strong>Hidden movies:</strong> the titles you mark "Not interested".</li>
-              <li><strong>Sign-in sessions:</strong> a scrambled (hashed) session ID with its start and end dates, and the last time you confirmed it was you with Google, if you did. While an account merge waits for your answer, the session also notes which account would be merged and when you asked.</li>
+              <li><strong>Account:</strong> your username, display name, and a hashed password, or your Google account ID and name if you sign in with Google.</li>
+              <li><strong>Movies:</strong> your lists, ratings, and hidden movies.</li>
+              <li><strong>Chat:</strong> the messages you send. We do not save them, but Google receives them.</li>
+              <li><strong>IP address:</strong> used to run the site and prevent abuse.</li>
             </ul>
             <p>
-              We use this to sign you in, show your lists, and choose better recommendations. The site's
-              own code makes mood, search, and Surprise Me recommendations, so those features do not use Gemini.
+              We use this to run your account and recommend movies. We do not sell it or use it for ads.
             </p>
-            <p>
-              The site does not save chat conversations in its database. They stay on the page until you
-              close or reload it, but Google receives them as described below.
-            </p>
-
-            <h3>If you forget your password</h3>
-            <p>
-              You can set a new one with a recovery code. Because we do not have your email address, we
-              cannot send you a reset link. If you linked Google, you can still sign in that way. Without
-              your password, a recovery code, or a linked Google account, we cannot get you back in.
-            </p>
-
-            <h2>Limiting abuse</h2>
-            <p>
-              To slow down password guessing and heavy use, our server counts recent requests. The counts
-              are held in the server's memory, not in our database. They use your IP address (for IPv6,
-              the network part of it), the username typed when someone logs in or resets a password, and,
-              for signed-in features, your account's ID number.
-            </p>
-            <ul>
-              <li>Most of these entries are dropped within about an hour of the last request they count.</li>
-              <li>When you log in with a password or reset it, we remember that username and IP address together for up to 7 days, so that someone else's wrong guesses do not lock you out.</li>
-              <li>Restarting the server clears all of them. Deleting your account does not clear them early.</li>
-            </ul>
 
             <h2>Cookies and browser storage</h2>
+            <p>
+              We use them to keep you signed in, protect the site, remember your settings, and make the
+              site work offline. We do not track you across other sites, so we do not respond to
+              Do Not Track signals.
+            </p>
+
+            <h2>Who receives data</h2>
             <ul>
-              <li><strong>Sign-in cookie</strong> (<code>movie_match_session</code>): keeps you signed in for up to 30 days. Logging out removes it.</li>
-              <li><strong>Unlock cookie</strong> (<code>need_a_rec_unlocked</code>): remembers that this browser entered the site PIN, while the site is private. The PIN is needed again after about 3 minutes without use. The cookie lasts up to 30 days after your last visit and does not contain the PIN.</li>
-              <li><strong>Google sign-in cookie</strong> (<code>need_a_rec_google</code>): protects the trip to Google and back. It lasts up to 10 minutes and is set only when you use Google sign-in.</li>
-              <li><strong><code>need-a-rec-motion</code></strong>: remembers whether you paused the moving background.</li>
-              <li><strong><code>need-a-rec-filters</code></strong>: remembers your runtime, decade, and streaming filters.</li>
-              <li><strong><code>need-a-rec-hidden</code></strong>: remembers movies you hid without an account.</li>
-              <li><strong><code>need-a-rec-consent</code></strong>: remembers that you confirmed you are 18 or older and agreed to this policy, so we do not ask again.</li>
-              <li><strong><code>need-a-rec-active</code></strong>: remembers when you last used the site in this browser, so it can lock after a quiet spell.</li>
-              <li><strong><code>need-a-rec-view</code></strong>: keeps your picks and open results in this tab, so a reload does not lose them. Your browser deletes it when you close the tab.</li>
-              <li><strong>Offline app files</strong>: your browser keeps a copy of this site's pages, styles, and scripts so it opens without a connection. If the site is private, the copy stays when the site locks after a quiet spell, and is erased the next time you open the site online after the PIN has changed or after 30 days away. Offline, it opens for up to 30 days after your last online visit.</li>
-              <li><strong>Offline watch list</strong>: only if you install the site as an app and log in, your device keeps a copy of your account name, watch list, history, ratings, and their posters. Logging out erases it.</li>
+              <li><strong>Google Gemini:</strong> your chat messages, picks, and some saved movie titles. Google may use them to improve its products, and people may review them, so do not share anything sensitive.</li>
+              <li><strong>YouTube:</strong> this site uses YouTube API Services. When a video loads, YouTube receives your IP address and browser details and may use cookies. By using videos, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li>
+              <li><strong>TMDB:</strong> your searches, without your name. Posters load from TMDB, so it also receives your IP address and browser details.</li>
+              <li><strong>Turso and our web host:</strong> they store account data and run the site.</li>
             </ul>
-            <p>
-              The other five <code>need-a-rec-</code> settings are saved in your browser's local storage. They stay on your device until
-              you clear this site's data in your browser, and deleting your account clears the filters
-              and hidden movies but not your other choices. When you search, your browser sends your filters and hidden movies to
-              our server so it can leave out the wrong results.
-            </p>
-
-            <h2>Who else receives data</h2>
-
-            <h3>Google Gemini (chat)</h3>
-            <p>
-              When you send a chat message, our server sends Google the recent conversation, the movies
-              you have picked on the page, and, if you are signed in, the titles of up to 12 movies you
-              most recently saved as liked, disliked, watched, or to watch. It does not send your
-              username or display name, though Google will see them if you type them.
-            </p>
-            <p>
-              What Google may do with that text depends on the type of Gemini service the site is using.
-              Under <a href="https://ai.google.dev/gemini-api/terms">Google's Gemini API terms</a>, text
-              sent through the unpaid service may be used to improve Google's products and may be read by
-              human reviewers. Google says it does not use text from the paid service to improve its
-              products, but does log it for a limited time to detect misuse and meet legal requirements.
-              <strong>Please assume the unpaid terms apply, and do not put private or sensitive
-              information in the chat.</strong>
-            </p>
-
-            <h3>TMDB (movie information and posters)</h3>
-            <p>
-              Posters load straight from The Movie Database (TMDB), including the ones in the home page
-              background. TMDB therefore receives your IP address and basic browser details.
-              Our server also sends TMDB your searches and the movies it needs to look up, without your
-              name or account. See the <a href="https://www.themoviedb.org/privacy-policy">TMDB privacy policy</a>.
-            </p>
-
-            <h3>YouTube (trailers and video essays)</h3>
-            <p>
-              This site uses YouTube API Services. Our server sends YouTube a movie's title and year to
-              find a related video. Videos stay off until you confirm you are 18 or older and agree to this
-              policy. After that, if a video is found, a YouTube player loads when you open that movie's
-              details, so YouTube receives your IP address and browser details and may store or read
-              cookies or similar data on your device. We use YouTube's privacy-enhanced player. We do not
-              ask for access to your YouTube account or receive data from it.
-            </p>
-            <p>
-              By using the video features, you agree to the
-              <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. Google explains how
-              it handles data in the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
-            </p>
-
-            <h3>Google sign-in (optional)</h3>
-            <p>
-              If you choose Google sign-in, Google tells us your account's ID number and basic profile
-              details. We use your name to set up a new account's username and display name, and keep the ID
-              number so you can sign in again. We do not ask for your email address, and we do not keep
-              Google access tokens. You can unlink Google under Account &amp; data if your account also has a
-              password, and you can remove the site's access in your
-              <a href="https://myaccount.google.com/connections">Google Account settings</a>.
-            </p>
-
-            <h3>Turso (database) and web hosting</h3>
-            <p>
-              Account data is stored in a database hosted by Turso. See the
-              <a href="https://turso.tech/privacy-policy">Turso privacy policy</a>. Like any website, our
-              server receives your IP address when you visit. Our code does not write it to the database
-              and uses it only as described under "Limiting abuse". The company that hosts the site may
-              keep its own technical logs.
-            </p>
-
-            <h3>Links you follow</h3>
-            <p>
-              Links to TMDB, Letterboxd, and YouTube take you to sites with their own privacy practices.
-            </p>
-
-            <h2>How long we keep it</h2>
-            <ul>
-              <li>Account details and saved movies stay until you remove them or delete your account.</li>
-              <li>A sign-in session stops working after 30 days. Logging out deletes that session's record. The record of an expired session is deleted the next time anyone signs in or creates an account.</li>
-              <li>Unused recovery codes stay until you make a new set or delete your account.</li>
-              <li>IP addresses used to limit abuse are held as described under "Limiting abuse".</li>
-              <li>Google, TMDB, Turso, and our web host decide how long they keep their own records and backups.</li>
-            </ul>
+            <p>These companies may collect data about your use of other sites over time.</p>
 
             <h2>Your choices</h2>
-            <p>Sign in, open the menu under your name, and choose <strong>Account &amp; data</strong> to:</p>
-            <ul>
-              <li><strong>Merge accounts.</strong> If you also made an account with Google, choose Link Google from your password account. After you confirm, the Google account's saved and hidden movies move to your password account and the Google-only account is deleted. This cannot be undone.</li>
-              <li><strong>Download your data</strong> as a JSON file. It leaves out your password hash, recovery codes, and session IDs, but shows how many codes are unused and when they were made.</li>
-              <li><strong>Clear your taste data</strong>, which removes your saved movies, ratings, and hidden movies but keeps your account.</li>
-              <li><strong>Delete your account</strong>, which removes your account and everything stored with it from our database. It also clears the filters and hidden movies saved in the browser you use to delete it, but not your background motion choice. Other browsers you have used keep theirs until you clear them.</li>
-            </ul>
             <p>
-              Clearing and deleting happen right away and cannot be undone. They do not remove chat text
-              Google has already received. You can also remove single movies from your lists, or skip the
-              chat entirely. Depending on where you live, the law may give you other privacy rights;
-              contact us to ask about them.
+              We keep your data until you remove it or delete your account. To download, clear, or delete
+              it, sign in and open <strong>Account &amp; data</strong>. You can remove the site's Google
+              access in your <a href="https://myaccount.google.com/connections">Google Account settings</a>.
+              Contact us with any other privacy request.
             </p>
 
-            <h2>Children and teens</h2>
-            <p>
-              Need a Rec? is not meant for children under 13, and we do not knowingly collect their
-              personal information. If you believe a child under 13 has made an account, contact us so we
-              can delete it. The chat and videos ask you to confirm you are 18 or older first. The chat is meant for adults, because Google does not allow its Gemini
-              service to be offered to people under 18.
-            </p>
+            <h2>Children</h2>
+            <p>This site is not for children under 13. Chat and videos are for adults 18 and older.</p>
 
-            <h2>Changes to this policy</h2>
-            <p>
-              If this policy changes, we will update this page and the effective date at the top.
-            </p>
+            <h2>Changes</h2>
+            <p>We will post any changes here and update the date above.</p>
 
             <h2>Contact</h2>
             <p data-contact>Contact details are coming soon.</p>
-
-            <h2>Credits</h2>
-            <p>This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
-            <p>Streaming availability comes from JustWatch through TMDB.</p>
           </div>
         </div>
       </main>
