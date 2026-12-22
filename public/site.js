@@ -9,6 +9,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   setUpMotionToggle();
+  setUpVisibleArea();
   setUpDialogs();
   setUpSkipLink();
   setUpSectionNav();
@@ -90,6 +91,8 @@
       const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "hidden");
       containers.push(container);
       guardPageRefresh(container);
+      const updateDock = addDock(container);
+      updateDock();
 
       if (native?.get && native?.set) {
         Object.defineProperty(container, "hidden", {
@@ -109,7 +112,10 @@
         attributes: true,
         attributeFilter: ["hidden"]
       });
-      new MutationObserver(() => scheduleFocusRescue(container)).observe(container, {
+      new MutationObserver(() => {
+        updateDock();
+        scheduleFocusRescue(container);
+      }).observe(container, {
         childList: true,
         subtree: true
       });
@@ -145,6 +151,7 @@
 
       updateInertBackground(top);
       document.documentElement.classList.toggle("dialog-open", Boolean(top));
+      window.setPosterWallCovered?.(Boolean(top));
 
       if (top) {
         scheduleFocusRescue(top);
@@ -247,16 +254,18 @@
     syncDialogs();
   }
 
-  // Stops a drag past either end of a window from reaching the page, where phones turn it into a reload.
-  // Chrome on iPhone has its own pull to refresh, so this cannot rely on the overscroll styles alone.
+  // Stops a pull down at the top of a window from reaching the page, where phones turn it into a reload.
+  // Each touch is judged once, and every other direction is left alone so scrolling stays smooth.
   function guardPageRefresh(container) {
-    let lastY = null;
+    let start = null;
+    let isPull = null;
 
     container.addEventListener(
       "touchstart",
       (event) => {
-        lastY = event.touches.length === 1 ? event.touches[0].clientY : null;
-        stepOffEdges(event.target, container);
+        const isSingle = event.touches.length === 1 && !isZoomedIn();
+        start = isSingle ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+        isPull = null;
       },
       { passive: true }
     );
@@ -264,16 +273,18 @@
     container.addEventListener(
       "touchmove",
       (event) => {
-        // Pinching, and moving around a zoomed-in page, stay with the browser.
-        if (lastY === null || event.touches.length > 1 || window.visualViewport?.scale > 1.01) {
+        if (!start || event.touches.length > 1) {
           return;
         }
 
-        const y = event.touches[0].clientY;
-        const distance = y - lastY;
-        lastY = y;
+        const across = Math.abs(event.touches[0].clientX - start.x);
+        const down = event.touches[0].clientY - start.y;
 
-        if (event.cancelable && distance && !hasRoomToScroll(event.target, container, distance)) {
+        if (isPull === null && Math.max(across, Math.abs(down)) >= 4) {
+          isPull = down > across && !canScrollUp(event.target, container);
+        }
+
+        if (isPull && down > 0 && event.cancelable) {
           event.preventDefault();
         }
       },
@@ -281,35 +292,93 @@
     );
   }
 
-  // Fast flicks can start before a script may cancel them. Resting one pixel inside the edge means the
-  // window, not the page behind it, always takes the drag.
-  function stepOffEdges(target, container) {
+  // Checks every scrolling area from the finger out to the window for content above.
+  function canScrollUp(target, container) {
     for (let node = target; node; node = node === container ? null : node.parentElement) {
-      const end = node.scrollHeight - node.clientHeight;
-
-      if (end > 2 && /auto|scroll/.test(window.getComputedStyle(node).overflowY)) {
-        node.scrollTop = Math.min(Math.max(node.scrollTop, 1), end - 1);
-      }
-    }
-  }
-
-  // Checks every scrolling area from the finger out to the window for room in the drag's direction.
-  function hasRoomToScroll(target, container, distance) {
-    for (let node = target; node; node = node.parentElement) {
-      const isScroller = /auto|scroll/.test(window.getComputedStyle(node).overflowY);
-      const room =
-        distance > 0 ? node.scrollTop : node.scrollHeight - node.clientHeight - node.scrollTop;
-
-      if (isScroller && room > 1.5) {
+      if (node.scrollTop > 0 && /auto|scroll/.test(window.getComputedStyle(node).overflowY)) {
         return true;
-      }
-
-      if (node === container) {
-        return false;
       }
     }
 
     return false;
+  }
+
+  function isZoomedIn() {
+    return window.visualViewport?.scale > 1.01;
+  }
+
+  // Keeps phone windows on the visible part of the screen. iOS can leave them too high after its
+  // keyboard closes, which hides the title and shows the page underneath.
+  function setUpVisibleArea() {
+    const view = window.visualViewport;
+    const root = document.documentElement;
+
+    if (!view) {
+      return;
+    }
+
+    const isTyping = () => Boolean(document.activeElement?.matches("input, textarea"));
+    const sync = () => {
+      if (isZoomedIn()) {
+        root.style.removeProperty("--view-top");
+        root.style.removeProperty("--view-height");
+        return;
+      }
+
+      root.style.setProperty("--view-top", `${Math.max(0, view.offsetTop)}px`);
+      root.style.setProperty("--view-height", `${view.height}px`);
+      root.classList.toggle("keyboard-open", isTyping() && root.clientHeight - view.height > 120);
+    };
+
+    view.addEventListener("scroll", sync);
+    view.addEventListener("resize", () => {
+      sync();
+
+      if (root.classList.contains("keyboard-open")) {
+        document.activeElement.scrollIntoView({ block: "nearest" });
+      }
+    });
+    // Scrolling to the current spot makes iOS place fixed windows afresh once the keyboard has gone.
+    document.addEventListener("focusout", () => {
+      window.setTimeout(() => {
+        if (!isTyping() && !isZoomedIn() && view.offsetTop > 0) {
+          window.scrollTo(window.scrollX, window.scrollY);
+        }
+
+        sync();
+      }, 300);
+    });
+    sync();
+  }
+
+  // Adds a bar with large Back and Close buttons to a window. Only phones show it, at the bottom edge.
+  function addDock(container) {
+    const close = container.querySelector(
+      ".movie-search-close, .related-results-close, .account-close, .library-close"
+    );
+
+    if (!close) {
+      return () => {};
+    }
+
+    const dock = document.createElement("div");
+    dock.className = "window-dock";
+    const back = createDockButton("Back", () => container.querySelector(".related-results-back")?.click());
+    back.hidden = true;
+    dock.append(back, createDockButton("Close", () => close.click()));
+    (container.querySelector('[role="dialog"]') || container).append(dock);
+
+    return () => {
+      back.hidden = !container.querySelector(".related-results-back");
+    };
+  }
+
+  function createDockButton(label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
   }
 
   // Sends the skip link to whichever main view is showing, since the home view can be hidden.

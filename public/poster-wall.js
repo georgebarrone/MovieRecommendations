@@ -62,6 +62,11 @@ let posterWallColumns = [];
 let posterWallAnimationFrame = 0;
 let posterWallLastTimestamp = 0;
 let isPosterWallPaused = false;
+let isPosterWallCovered = false;
+
+// Phones reload a page that uses too much memory, so they get smaller artwork and a still wall behind windows.
+const isSmallDevice = window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+const phoneWindows = window.matchMedia("(max-width: 700px), (max-height: 500px)");
 
 // Loads poster-wall art from the API and falls back to local posters if the request fails.
 async function loadPosterWall() {
@@ -204,7 +209,7 @@ function clampNumber(value, min, max) {
 
 // Starts the poster-wall animation loop if it is not already running.
 function startPosterWallAnimation() {
-  if (isPosterWallPaused || posterWallAnimationFrame || !posterWallColumns.length) {
+  if (isPosterWallPaused || isPosterWallCovered || posterWallAnimationFrame || !posterWallColumns.length) {
     return;
   }
 
@@ -215,8 +220,18 @@ function startPosterWallAnimation() {
 // Freezes or resumes the wall in place without rebuilding its columns or changing its look.
 function setPosterWallPaused(isPaused) {
   isPosterWallPaused = Boolean(isPaused);
+  updatePosterWallMotion();
+}
 
-  if (!isPosterWallPaused) {
+// Rests the wall while a phone window hides it. Bigger screens still show it around the window.
+function setPosterWallCovered(isCovered) {
+  isPosterWallCovered = Boolean(isCovered) && phoneWindows.matches;
+  updatePosterWallMotion();
+}
+
+// Runs or stops the animation to match both the visitor's choice and any open window.
+function updatePosterWallMotion() {
+  if (!isPosterWallPaused && !isPosterWallCovered) {
     startPosterWallAnimation();
     return;
   }
@@ -444,8 +459,12 @@ function updatePosterWallTile(tile, poster, index) {
     return;
   }
 
-  if (image.src !== poster.posterUrl) {
-    image.src = poster.posterUrl;
+  const posterUrl = isSmallDevice
+    ? poster.posterUrl.replace("/t/p/w342/", "/t/p/w154/")
+    : poster.posterUrl;
+
+  if (image.src !== posterUrl) {
+    image.src = posterUrl;
   }
 }
 

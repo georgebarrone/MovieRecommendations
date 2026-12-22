@@ -337,36 +337,13 @@ html.dialog-open body {
   overscroll-behavior: contain;
 }
 
-/* Long windows on small screens keep their title and Close button in view while they scroll. */
-@media (max-width: 700px), (max-height: 500px) {
-  .related-results-topline,
-  .library-topline,
-  .account-topline,
-  .movie-search-topline {
-    position: sticky;
-    /* Reaches up through the window's own top padding so nothing shows above the title. */
-    top: -14px;
-    z-index: 4;
-    align-items: center;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    background: #050505;
-  }
-
-  /* An inner scroller would hold the sticky title still, so the window itself does the scrolling. */
-  .library-popover {
-    max-height: none;
-    overflow: visible;
-  }
-
-  /* The title row already covers the top edge, so results wait just beneath it. */
-  .account-data-popover > .library-status {
-    top: 50px;
-  }
+/* The bar with Back and Close belongs to phones; bigger screens keep only the corner button. */
+.window-dock {
+  display: none;
 }
 
-/* Phones held sideways are wide but short, so windows start at the top edge. */
-@media (max-height: 500px) {
+/* Phone windows fill the screen and scroll as one piece, with Close at the bottom near the thumb. */
+@media (max-width: 700px), (max-height: 500px) {
   .movie-search-modal,
   .related-results-modal,
   .related-results-modal.detail-open,
@@ -376,12 +353,109 @@ html.dialog-open body {
   .account-data-modal,
   .recovery-codes-modal,
   .consent-modal {
-    padding: 14px 16px;
+    top: var(--view-top, 0);
+    bottom: auto;
+    height: 100%;
+    height: var(--view-height, 100%);
+    /* The extra pixel keeps even a short window scrollable, so drags never reach the page behind it. */
+    grid-template-rows: minmax(calc(100% + 1px), auto);
+    place-items: stretch center;
+    padding: 0;
+    background: #050407;
+    backdrop-filter: none;
   }
 
+  .movie-search-popover,
+  .related-results-popover,
+  .account-popover,
+  .library-popover,
+  .movie-feedback-popover {
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    border-width: 0;
+    overflow: visible;
+    background: #050407;
+    box-shadow: none;
+  }
+
+  .movie-search-popover > *,
+  .related-results-popover > *,
+  .account-popover > *,
+  .library-popover > *,
+  .movie-feedback-popover > * {
+    flex: none;
+  }
+
+  /* The matches join the window's own scrolling instead of floating over the Close bar. */
   .movie-results {
-    max-height: 46vh;
-    max-height: 46svh;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .window-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255, 255, 255, 0.34);
+    background: #050407;
+  }
+
+  .window-dock button {
+    flex: 1;
+    min-height: 52px;
+    border: 1px solid rgba(255, 255, 255, 0.58);
+    border-radius: 0;
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 1rem;
+  }
+
+  .window-dock button[hidden],
+  .keyboard-open .window-dock {
+    display: none;
+  }
+
+  /* Installed, the bar sits above the home indicator. */
+  @media (display-mode: standalone) {
+    .window-dock {
+      padding-bottom: 24px;
+    }
+  }
+
+  /* Nothing behind a full-screen window can be seen, so the phone need not keep drawing it. */
+  .dialog-open body > [inert] {
+    visibility: hidden;
+  }
+
+  /* The offline and lock messages would cover the bar, so they move to the top. */
+  .dialog-open .offline-bar {
+    top: var(--view-top, 0);
+    bottom: auto;
+    border-top: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.58);
+    visibility: visible;
+  }
+}
+
+/* Live blurs over the moving wall cost phones more memory than anything else, so they get plain shading. */
+@media (max-width: 700px), (pointer: coarse) {
+  .poster-wall {
+    opacity: 0.36;
+    filter: none;
+  }
+
+  .stage-stack,
+  .watchlist-page-shell,
+  .remove-movie {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

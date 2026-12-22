@@ -185,6 +185,11 @@ const CONSENT_VERSION = "2026-12-21";
 // These two last only as long as the browser tab and never hold codes or passwords.
 const REAUTH_STEP_KEY = "need-a-rec-reauth-step";
 const CODES_PROMPT_KEY = "need-a-rec-codes-prompt";
+
+// Picks and open results are kept for this tab, so a reload or a lock does not lose them.
+const VIEW_KEY = "need-a-rec-view";
+const VIEW_MAX_AGE_MS = 60 * 60 * 1000;
+let viewSaveTimer = null;
 const MIN_PASSWORD_LENGTH = 8;
 const HIDDEN_STORAGE_LIMIT = 200;
 const FEEDBACK_FETCH_LIMIT = 200;
@@ -330,6 +335,8 @@ input.addEventListener("keydown", (event) => {
     form.requestSubmit();
   }
 });
+
+relatedResultsModal.addEventListener("scroll", scheduleViewSave, { passive: true });
 
 // Poster slot clicks either open the picker for an empty slot or remove an existing pick.
 posterGrid.addEventListener("click", (event) => {
@@ -760,6 +767,7 @@ renderPosterSlots();
 setAccountMode("login");
 const siteConfigReady = loadSiteConfig();
 const authStateReady = loadAuthState();
+restoreView();
 handleAuthRedirect();
 syncViewFromLocation();
 
@@ -1321,6 +1329,65 @@ function renderPosterSlots() {
   });
 
   updatePickSearchButtonState();
+  scheduleViewSave();
+}
+
+// Saves the picks and results shortly after they change. A phone gives no warning before it reloads a page.
+function scheduleViewSave() {
+  window.clearTimeout(viewSaveTimer);
+  viewSaveTimer = window.setTimeout(saveView, 250);
+}
+
+function saveView() {
+  const isOpen = !relatedResultsModal.hidden && !isRelatedLoading && Boolean(lastRelatedResultsData);
+  const view = {
+    savedAt: Date.now(),
+    picks: selectedMovies,
+    hiddenIds: [...sessionHiddenIds],
+    results: isOpen
+      ? {
+          data: lastRelatedResultsData,
+          movie: selectedRelatedMovie,
+          scrollTop: relatedResultsModal.scrollTop,
+          history: relatedHistory.map((entry) => ({ ...entry, request: null }))
+        }
+      : null
+  };
+
+  // Half-finished loads must start again after a reload, so their markers stay behind.
+  writeTabStorage(
+    VIEW_KEY,
+    JSON.stringify(view, (key, value) => (key.endsWith("Loading") ? undefined : value))
+  );
+}
+
+// Puts back the picks and any open results after a reload.
+function restoreView() {
+  try {
+    const view = JSON.parse(readTabStorage(VIEW_KEY) || "null");
+
+    if (!view || Date.now() - view.savedAt > VIEW_MAX_AGE_MS) {
+      return;
+    }
+
+    view.picks.slice(0, selectedMovies.length).forEach((movie, index) => {
+      selectedMovies[index] = movie;
+    });
+    view.hiddenIds.forEach((id) => sessionHiddenIds.add(id));
+    renderPosterSlots();
+
+    if (view.results?.data) {
+      const { data, movie, scrollTop, history: earlierViews } = view.results;
+      openRelatedResults(pickSearchButton);
+      relatedHistory = earlierViews;
+      lastRelatedRequest = null;
+      showRelatedView(data, movie);
+      relatedResultsModal.scrollTop = scrollTop;
+    }
+  } catch (error) {
+    // An unreadable copy only means starting fresh.
+    writeTabStorage(VIEW_KEY, "");
+  }
 }
 
 // Moves focus to the button inside one poster slot after its contents change.
@@ -1651,6 +1718,7 @@ function resetRelatedView() {
   relatedResultsGrid.replaceChildren();
   relatedResultsStatus.textContent = "";
   renderWantWatchButton();
+  scheduleViewSave();
 }
 
 // Saves the current results view so Back can return to it and to the card that was used.
