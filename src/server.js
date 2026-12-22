@@ -30,6 +30,7 @@ const {
 const { createRateLimits } = require("./rate-limit");
 const { createRecommender, sanitizeFilters } = require("./recommender");
 const { createSiteLock } = require("./site-lock");
+const { createStaticFiles } = require("./static-files");
 
 // Project paths keep static file serving anchored to the repository root.
 const ROOT = path.resolve(__dirname, "..");
@@ -203,28 +204,6 @@ const GENRE_ALIASES = new Map([
   ["musical", { name: "Music", ids: [10402] }]
 ]);
 
-// Clean page addresses map to the HTML files behind them.
-const PAGE_FILES = new Map([
-  ["/", "/index.html"],
-  ["/privacy", "/privacy.html"],
-  ["/accessibility", "/accessibility.html"]
-]);
-
-// Static MIME types make the tiny file server return useful content headers.
-const MIME_TYPES = {
-  ".html": "text/html; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon"
-};
-
 // The chat system prompt defines the assistant voice and recommendation boundaries for Gemini.
 const movieSystemPrompt = [
   "You are Movie Match, a friendly movie recommendation assistant.",
@@ -247,6 +226,7 @@ function createServer({
     chatDailyLimit: CHAT_DAILY_LIMIT,
     trustProxyHops: TRUST_PROXY_HOPS
   });
+  const serveStatic = createStaticFiles(PUBLIC_DIR);
   const lock = createSiteLock({ sitePin: SITE_PIN, secret: SESSION_SECRET, limits, now });
 
   if (lock.needsPin) {
@@ -370,7 +350,7 @@ function createServer({
         throw new HttpError(403, "That request did not come from this site.");
       }
 
-      if (lock.block(url.pathname, req, res, serveStatic)) {
+      if (await lock.block(url.pathname, req, res, serveStatic)) {
         return;
       }
 
@@ -383,7 +363,7 @@ function createServer({
       } else if (url.pathname.startsWith("/api/")) {
         throw new HttpError(404, "Not found.");
       } else {
-        serveStatic(url.pathname, res);
+        await serveStatic(url.pathname, res);
       }
     } catch (error) {
       if (!(error instanceof HttpError)) {
@@ -2166,38 +2146,6 @@ function clampNumber(value, min, max) {
   }
 
   return Math.min(Math.max(value, min), max);
-}
-
-// Serves files from inside the public directory only, including the clean page addresses.
-function serveStatic(pathname, res) {
-  let decodedPath;
-
-  try {
-    decodedPath = decodeURIComponent(PAGE_FILES.get(pathname) || pathname);
-  } catch (error) {
-    sendText(res, 400, "Bad request");
-    return;
-  }
-
-  const filePath = path.join(PUBLIC_DIR, decodedPath);
-
-  if (decodedPath.includes("\0") || !filePath.startsWith(PUBLIC_DIR + path.sep)) {
-    sendText(res, 403, "Forbidden");
-    return;
-  }
-
-  fs.readFile(filePath, (error, content) => {
-    if (error) {
-      sendText(res, 404, "Not found");
-      return;
-    }
-
-    const ext = path.extname(filePath);
-    res.writeHead(200, {
-      "Content-Type": MIME_TYPES[ext] || "application/octet-stream"
-    });
-    res.end(content);
-  });
 }
 
 // Sanitizes chat history into the short Gemini-compatible transcript shape.

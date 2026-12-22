@@ -160,6 +160,55 @@ main:focus {
   }
 }
 
+/* The install button stays in the page flow, even where the motion toggle floats beside it. */
+.motion-toggle.install-button {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  max-width: calc(100% - 32px);
+  margin: 0 auto 24px;
+  padding-right: 18px;
+  padding-left: 18px;
+}
+
+.install-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 24px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+body.install-open {
+  overflow: hidden;
+}
+
+/* The offline bar holds the bottom edge, above windows, until the connection returns. */
+.offline-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.58);
+  color: var(--film-text);
+  background: var(--film-field);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.offline-bar:empty {
+  display: none;
+}
+
+.is-offline {
+  padding-bottom: 56px;
+}
+
 /* Every window tall enough to spare the room keeps the section nav in reach while scrolling. */
 @media (min-height: 500px) {
   .site-nav {

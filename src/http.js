@@ -103,6 +103,14 @@ function setSecurityHeaders(res) {
   res.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
 }
 
+// The service worker saves watch list posters, so its own script may also fetch from TMDB.
+function setServiceWorkerPolicy(res) {
+  res.setHeader(
+    "Content-Security-Policy",
+    CONTENT_SECURITY_POLICY.replace("connect-src 'self'", "connect-src 'self' https://image.tmdb.org")
+  );
+}
+
 // Allows state-changing requests only from this site's own pages; non-browser clients send neither header.
 function isAllowedOrigin(req) {
   if (!STATE_CHANGING_METHODS.has(req.method)) {
@@ -185,5 +193,6 @@ module.exports = {
   sendJson,
   sendText,
   setCookie,
-  setSecurityHeaders
+  setSecurityHeaders,
+  setServiceWorkerPolicy
 };

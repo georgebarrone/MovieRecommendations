@@ -3,14 +3,17 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#050407">
     <title>Need a Movie Rec?</title>
     <meta name="description" content="Pick a few movies you love and get recommendations for what to watch next.">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="192x192">
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+    <meta name="apple-mobile-web-app-title" content="Need a Rec?">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <link rel="stylesheet" href="/styles.css?v=mobile-1">
-    <link rel="stylesheet" href="/features.css?v=mobile-1">
-    <link rel="stylesheet" href="/site.css?v=mobile-1">
+    <link rel="stylesheet" href="/styles.css?v=__BUILD__">
+    <link rel="stylesheet" href="/features.css?v=__BUILD__">
+    <link rel="stylesheet" href="/site.css?v=__BUILD__">
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -929,6 +932,29 @@
       </section>
     </div>
 
+    <!-- The install steps open only where the browser has no install prompt of its own. -->
+    <div class="consent-modal install-modal" id="install-modal" hidden>
+      <section
+        class="library-popover consent-popover"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="install-title"
+      >
+        <div class="library-topline">
+          <h2 id="install-title">Add it to your Home Screen</h2>
+          <button class="library-close" id="install-close" type="button" aria-label="Close install steps">x</button>
+        </div>
+        <div class="consent-body">
+          <ol class="install-steps">
+            <li>Tap your browser's <strong>Share</strong> button.</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong>, then open Need a Rec? from its new icon.</li>
+          </ol>
+          <p>The app keeps its own sign-in, so you may need to enter the PIN and log in again the first time.</p>
+        </div>
+      </section>
+    </div>
+
     <!-- The site footer is shared by every page and holds legal links and the motion control. -->
     <footer class="site-footer" id="site-footer">
       <nav aria-label="Site information">
@@ -939,12 +965,19 @@
       </nav>
     </footer>
 
+    <!-- The install button appears only where installing is possible; pwa.js owns it. -->
+    <button class="motion-toggle install-button" id="install-button" type="button" hidden>Install app</button>
+
+    <!-- The offline bar stays empty while there is a connection. -->
+    <p class="offline-bar" id="offline-bar" role="status"></p>
+
     <!-- The motion toggle pauses the poster wall; site.js owns its label and saved state. -->
     <button class="motion-toggle" id="motion-toggle" type="button">Pause background</button>
 
     <!-- The browser app script wires the static markup to API calls and UI state. -->
-    <script src="/poster-wall.js?v=mobile-1"></script>
-    <script src="/app.js?v=mobile-1"></script>
-    <script src="/site.js?v=mobile-1"></script>
+    <script src="/poster-wall.js?v=__BUILD__"></script>
+    <script src="/pwa.js?v=__BUILD__"></script>
+    <script src="/app.js?v=__BUILD__"></script>
+    <script src="/site.js?v=__BUILD__"></script>
   </body>
 </html>

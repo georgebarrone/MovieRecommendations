@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Need a Rec?",
+  "short_name": "Need a Rec?",
+  "description": "Pick a few movies you love and get recommendations for what to watch next.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050407",
+  "theme_color": "#050407",
+  "categories": ["entertainment"],
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Watch List", "url": "/#watchlist", "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Search", "url": "/#search", "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -16,6 +16,9 @@ const OPEN_FILES = new Set([
   "/favicon.ico",
   "/assets/favicon.png",
   "/assets/apple-touch-icon.png",
+  "/assets/icon-192.png",
+  "/assets/icon-512.png",
+  "/assets/icon-maskable-512.png",
   "/fonts/Limelight-1XzM.ttf",
   "/fonts/Courier%20Prime.ttf"
 ]);
@@ -83,7 +86,7 @@ function createSiteLock({ sitePin, secret, limits, now = Date.now }) {
     sendJson(res, 200, { ok: true });
   }
 
-  // Answers a locked visitor and returns true, or returns false to let the request through.
+  // Answers a locked visitor and returns true (or a promise of it), or returns false to let the request through.
   function block(pathname, req, res, serveStatic) {
     if (isOn) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -109,9 +112,10 @@ function createSiteLock({ sitePin, secret, limits, now = Date.now }) {
     }
 
     // Any page address shows the PIN page, so unlocking lands where the visitor was going.
+    // The marker tells the service worker to erase what it saved while this browser was unlocked.
     res.setHeader("Cache-Control", "no-store");
-    serveStatic(LOCK_PAGE, res);
-    return true;
+    res.setHeader("X-Site-Locked", "1");
+    return Promise.resolve(serveStatic(LOCK_PAGE, res)).then(() => true);
   }
 
   return { block, unlock, needsPin: isOn && !pin };

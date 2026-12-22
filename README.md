@@ -43,6 +43,7 @@ These diagrams predate the site's own recommendation engine, so they still show 
 - Password recovery without email: each password account gets eight one-time recovery codes.
 - Rate limits on logins, chat, recommendations, and lookups.
 - Phone layout: the same tools and look as desktop, with larger tap targets, window titles and Close buttons that stay in view, and a back button or swipe that closes the open window before leaving the site.
+- Installable app (PWA): opens offline, and the installed app keeps a read-only copy of your watch list and history. See [docs/pwa.md](docs/pwa.md).
 - Data controls: download everything stored about you, clear taste data, or delete the account.
 - Watch list and taste profile flows for saving movies, marking likes/dislikes, and removing saved feedback.
 - Endpoints:
@@ -171,6 +172,7 @@ The tests use temporary file databases, a stub engine, and a fake Google provide
 - Accounts and privacy: `src/account.js` (Google sign-in routes, export, deletion, hidden movies), `src/account-merge.js` (merging a Google-only account), `src/google-oauth.js` (sign-in protocol), and `src/database.js` (tables and migrations).
 - Site lock: `src/site-lock.js` (PIN check and what a locked visitor can load), with `public/lock.html`, `public/lock.css`, and `public/lock.js`. The poster wall is shared through `public/poster-wall.js`.
 - Passwords and limits: `src/passwords.js` (hashing and recovery codes), `src/password-routes.js`, and `src/rate-limit.js`.
+- Static files: `src/static-files.js` (compression, revalidation, build stamp). Offline and install: `public/sw.js`, `public/pwa.js`, and `public/manifest.webmanifest`.
 - HTTP helpers: `src/http.js` - request bodies, cookies, origin checks, and security headers.
 - Tests: `test/`.
 - Frontend: `public/index.html`, `public/app.js`, `public/site.js`, and the stylesheets beside them.

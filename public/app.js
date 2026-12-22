@@ -230,6 +230,7 @@ const AUTH_RESULT_MESSAGES = {
 
 // Every window with the function that closes it, frontmost first.
 const LAYERED_MODALS = [
+  [installModal, closeInstallHelp],
   [consentModal, closeConsent],
   [recoveryCodesModal, closeRecoveryCodes],
   [movieFeedbackModal, closeMovieFeedbackModal],
@@ -290,6 +291,8 @@ let watchlistReturnFocus = accountButton;
 let watchlistView = "queue";
 let watchlistMovies = [];
 let watchlistLoadId = 0;
+let isShowingSavedCopy = false;
+let librarySaveTimer = null;
 let watchlistFilterTimer = null;
 let watchlistPickedIds = new Set();
 let tasteProfileReturnFocus = accountButton;
@@ -726,6 +729,8 @@ genreChips.addEventListener("click", (event) => {
 window.addEventListener("pagehide", () => {
   ratingTimers.forEach((pending) => pending.save());
 });
+
+window.addEventListener("online", handleReconnect);
 
 // Browser history events keep the watchlist page and home view in sync with the hash.
 window.addEventListener("popstate", syncViewFromLocation);
@@ -1331,6 +1336,7 @@ function createPosterArt(movie) {
   image.src = movie.posterUrl;
   image.alt = "";
   image.loading = "lazy";
+  image.addEventListener("error", () => image.replaceWith("No art"));
   return image;
 }
 
@@ -1614,7 +1620,9 @@ function createRequestError(response, data, fallback = "That didn't work. Please
 // Turns network failures into a readable sentence and keeps the server's own messages.
 function getErrorMessage(error) {
   return error instanceof TypeError
-    ? "We couldn't reach the server. Check your connection and try again."
+    ? navigator.onLine
+      ? "We couldn't reach the server. Check your connection and try again."
+      : "You're offline. Connect to the internet and try again."
     : error.message;
 }
 
@@ -2916,6 +2924,7 @@ async function loadWatchlist() {
   const loadId = (watchlistLoadId += 1);
   const isQueue = watchlistView === "queue";
   watchlistMovies = [];
+  isShowingSavedCopy = false;
   watchlistGrid.replaceChildren();
   watchlistPickButton.disabled = true;
   watchlistStatus.textContent = isQueue ? "Loading watch list..." : "Loading history...";
@@ -2932,7 +2941,19 @@ async function loadWatchlist() {
     watchlistMovies = movies;
     renderWatchlist();
   } catch (error) {
+    const saved = error instanceof TypeError ? await readSavedLibrary() : null;
+
     if (loadId !== watchlistLoadId) {
+      return;
+    }
+
+    if (saved && saved.user.id === authState.user?.id) {
+      isShowingSavedCopy = true;
+      watchlistMovies = (isQueue ? saved.queue : saved.history).map((movie) => ({
+        ...movie,
+        posterUrl: getSavedPosterUrl(movie.posterUrl)
+      }));
+      renderWatchlist();
       return;
     }
 
@@ -2988,6 +3009,10 @@ function renderWatchlist(message = "") {
     summary = `Showing your ${total} most recent movies.`;
   }
 
+  if (isShowingSavedCopy) {
+    summary += " This is the copy saved on this device. Connect to make changes.";
+  }
+
   watchlistStatus.textContent = [message, summary].filter(Boolean).join(" ");
   watchlistPickButton.disabled = !movies.length || isFeedbackLoading;
   watchlistGrid.replaceChildren(...movies.map(createWatchlistCard));
@@ -3017,6 +3042,28 @@ function createWatchlistCard(movie) {
   const title = document.createElement("h2");
   title.className = "watchlist-card-title";
   title.textContent = label;
+
+  // A saved copy is for reading, so its cards drop every control that needs the server.
+  if (isShowingSavedCopy) {
+    const frame = document.createElement("div");
+    frame.className = "watchlist-movie-button";
+    frame.append(poster);
+    card.append(frame, title);
+
+    if (!isQueue) {
+      const reaction = document.createElement("p");
+      reaction.className = "watchlist-card-status";
+      reaction.textContent = [
+        HISTORY_STATUS_LABELS[movie.status] || "Watched",
+        movie.rating ? `${movie.rating} out of 5` : ""
+      ]
+        .filter(Boolean)
+        .join(", ");
+      card.append(reaction);
+    }
+
+    return card;
+  }
 
   const actions = document.createElement("div");
   actions.className = "watchlist-card-actions";
@@ -3282,15 +3329,18 @@ function pickWatchlistMovie() {
 
   const actions = document.createElement("div");
   actions.className = "watchlist-pick-actions";
-  actions.append(
-    createSmallButton(
-      "Watched",
-      () => moveWatchlistMovie(movie, "watched"),
-      `Watched: ${formatMovieTitle(movie)}`
-    )
-  );
 
-  if (movie.tmdbUrl) {
+  if (!isShowingSavedCopy) {
+    actions.append(
+      createSmallButton(
+        "Watched",
+        () => moveWatchlistMovie(movie, "watched"),
+        `Watched: ${formatMovieTitle(movie)}`
+      )
+    );
+  }
+
+  if (movie.tmdbUrl && !isShowingSavedCopy) {
     actions.append(createExternalLinkButton(movie.tmdbUrl, "TMDB"));
   }
 
@@ -3549,6 +3599,7 @@ async function saveMovieFeedback(movie, status, source, options = {}) {
     ...createMovieFeedbackPayload(movie, status, source),
     ...("rating" in options ? { rating: options.rating } : {})
   });
+  scheduleLibrarySave();
   return data.feedback;
 }
 
@@ -3609,7 +3660,9 @@ async function deleteMovieFeedback(movie) {
     }
   }
 
-  return sendJsonRequest(`/api/movies/feedback?${params}`, "DELETE");
+  const data = await sendJsonRequest(`/api/movies/feedback?${params}`, "DELETE");
+  scheduleLibrarySave();
+  return data;
 }
 
 // Converts a movie object into the feedback payload shape expected by the server.
@@ -3710,14 +3763,85 @@ async function loadAuthState() {
       authConfigured: Boolean(data.authConfigured),
       user: data.user || null
     };
+    setServerReachable(true);
   } catch (error) {
+    setServerReachable(!(error instanceof TypeError));
+
+    // Without a connection, the last saved account stands in so its lists can still be read.
+    const saved = error instanceof TypeError && isInstalledApp() ? await readSavedLibrary() : null;
     authState = {
-      authConfigured: null,
-      user: null
+      authConfigured: saved ? true : null,
+      user: saved?.user || null
     };
+    renderAccountState();
+    return;
   }
 
   renderAccountState();
+
+  if (authState.user) {
+    scheduleLibrarySave();
+  } else {
+    clearSavedLibrary();
+  }
+}
+
+// Refreshes the copy kept for offline reading, once a burst of changes settles. Browser tabs keep none.
+function scheduleLibrarySave() {
+  window.clearTimeout(librarySaveTimer);
+
+  if (isInstalledApp()) {
+    librarySaveTimer = window.setTimeout(saveLibrary, 1500);
+  }
+}
+
+// Saves both lists together with whose they are, unless the account changed while they loaded.
+async function saveLibrary() {
+  const { user } = authState;
+
+  if (!user) {
+    return;
+  }
+
+  try {
+    const saved = await readSavedLibrary();
+
+    if (saved && saved.user.id !== user.id) {
+      await clearSavedLibrary();
+    }
+
+    const [queue, history] = await Promise.all([
+      fetchMovieFeedback("want_to_watch"),
+      fetchMovieFeedback("watched,liked,disliked")
+    ]);
+
+    if (authState.user?.id === user.id) {
+      await writeSavedLibrary({ user, savedAt: Date.now(), queue, history });
+    }
+
+    // Logging out while the copy was being written must still leave nothing behind.
+    if (authState.user?.id !== user.id) {
+      await clearSavedLibrary();
+    }
+  } catch (error) {
+    // The previous copy stays until the next change or visit.
+  }
+}
+
+// Catches up after a lost connection: the real account first, then a saved list on screen.
+async function handleReconnect() {
+  await loadAuthState();
+
+  if (watchlistPage.hidden || !isShowingSavedCopy || !isServerReachable) {
+    return;
+  }
+
+  if (authState.user) {
+    clearWatchlistPick();
+    loadWatchlist();
+  } else if (authState.authConfigured) {
+    closeWatchlist({ updateHistory: true });
+  }
 }
 
 // Opens the account dialog and focuses the most useful control for the current auth state.
@@ -4141,6 +4265,8 @@ function clearSignedInState() {
     authConfigured: true,
     user: null
   };
+  window.clearTimeout(librarySaveTimer);
+  clearSavedLibrary();
   isReauthConfirmed = false;
   writeTabStorage(CODES_PROMPT_KEY, "");
   sessionHiddenIds.clear();
@@ -4598,6 +4724,7 @@ async function handleClearTasteData() {
     async () => {
       await sendJsonRequest("/api/account/taste-data", "DELETE");
       sessionHiddenIds.clear();
+      scheduleLibrarySave();
       return "Your taste data is cleared.";
     }
   );
