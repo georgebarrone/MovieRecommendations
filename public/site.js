@@ -402,7 +402,9 @@
   // Glides to a section only for its nav links and only when motion is welcome.
   function setUpSectionNav() {
     document.querySelector("#site-nav")?.addEventListener("click", (event) => {
-      if (!event.target.closest('a[href^="#"]') || reducedMotion.matches) {
+      const isSectionLink = event.target.closest('a[href^="#"]') && !event.defaultPrevented;
+
+      if (!isSectionLink || reducedMotion.matches) {
         return;
       }
 

@@ -252,6 +252,13 @@ body.install-open {
   }
 }
 
+/* The narrowest phones trim the gaps so all five nav links stay on one line. */
+@media (max-width: 350px) {
+  .site-nav a {
+    padding: 4px 3px;
+  }
+}
+
 /* Text pages reuse the marquee and stage with left-aligned copy at a readable measure. */
 .text-page .marquee {
   padding: 60px 0;

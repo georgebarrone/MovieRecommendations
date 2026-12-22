@@ -145,6 +145,7 @@ const recoverySaved = document.querySelector("#recovery-saved");
 const recoveryCodesStatus = document.querySelector("#recovery-codes-status");
 const recoveryDone = document.querySelector("#recovery-done");
 const wantWatchButton = document.querySelector("#want-watch-button");
+const siteNavWatchlist = document.querySelector("#site-nav-watchlist");
 const watchlistPage = document.querySelector("#watchlist-page");
 const watchlistTitle = document.querySelector("#watchlist-title");
 const watchlistBack = document.querySelector("#watchlist-back");
@@ -537,6 +538,15 @@ accountMenuWatchlist.addEventListener("click", () => {
   closeAccountMenu();
   openWatchlist(accountButton);
 });
+siteNavWatchlist.addEventListener("click", (event) => {
+  // Modified clicks still open the watch list address in a new tab or window.
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    return;
+  }
+
+  event.preventDefault();
+  openWatchlist(siteNavWatchlist);
+});
 accountMenuData.addEventListener("click", () => {
   closeAccountMenu();
   openAccountData(accountButton);
@@ -755,7 +765,7 @@ LAYERED_MODALS.forEach(([modal]) => {
 });
 document.addEventListener("click", (event) => {
   // Jumping to a section is not a step back, even when it reuses the current address.
-  if (event.target.closest?.('a[href^="#"]')) {
+  if (!event.defaultPrevented && event.target.closest?.('a[href^="#"]')) {
     backStepHref = "";
   }
 });
@@ -2852,11 +2862,20 @@ async function openWatchlist(returnFocusElement = accountButton, options = {}) {
   }
 
   window.scrollTo({ top: 0, left: 0 });
-  if (accountModal.hidden) {
+  if (accountModal.hidden && recoveryCodesModal.hidden) {
     watchlistTitle.focus();
   }
   watchlistFilter.value = "";
   setWatchlistView("queue");
+}
+
+// Continues to the watchlist after signing in, when its address or nav link led to the login prompt.
+function openRequestedWatchlist() {
+  if (window.location.hash === "#watchlist") {
+    openWatchlist(accountButton, { updateHistory: false });
+  } else if (accountReturnFocus === siteNavWatchlist) {
+    openWatchlist(siteNavWatchlist);
+  }
 }
 
 // Closes the watchlist page, restores the home view, and optionally updates history.
@@ -3956,7 +3975,7 @@ function closeAccountModal() {
   }
 
   // Signing in on the watch list address hides the launcher along with the home view.
-  if (!watchlistPage.hidden && accountReturnFocus === accountButton) {
+  if (!watchlistPage.hidden && homeView.contains(accountReturnFocus)) {
     watchlistTitle.focus();
     return;
   }
@@ -4105,9 +4124,7 @@ async function handleAccountSubmit(event) {
     signedIn = true;
     showNewRecoveryCodes(data.recoveryCodes, "Your account is ready.");
 
-    if (window.location.hash === "#watchlist") {
-      openWatchlist(accountButton, { updateHistory: false });
-    }
+    openRequestedWatchlist();
   } catch (error) {
     accountStatus.textContent = getErrorMessage(error);
   } finally {
@@ -4154,9 +4171,7 @@ async function handlePasswordReset(event) {
     )}`.trim();
     isReset = true;
 
-    if (window.location.hash === "#watchlist") {
-      openWatchlist(accountButton, { updateHistory: false });
-    }
+    openRequestedWatchlist();
   } catch (error) {
     accountStatus.textContent = getErrorMessage(error);
   } finally {
